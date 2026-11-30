@@ -60,14 +60,21 @@ class Dev:
 
     def drain(self, timeout: float = 0.05) -> list[bytes]:
         out: list[bytes] = []
+        deadline = time.monotonic() + timeout
         while True:
-            r, _, _ = select.select([self.fd], [], [], timeout)
+            left = deadline - time.monotonic()
+            if left <= 0:
+                break
+            r, _, _ = select.select([self.fd], [], [], left)
             if not r:
                 break
             try:
-                out.append(os.read(self.fd, 64))
+                data = os.read(self.fd, 64)
             except (BlockingIOError, InterruptedError):
                 break
+            if not data:
+                break
+            out.append(data)
         return out
 
     def send(self, pkt: list[int], wait: float = 0.12) -> list[bytes]:
