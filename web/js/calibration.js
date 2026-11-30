@@ -2,8 +2,12 @@
 //
 // Wire format, verified on hardware (see .opencode/NOTES.md):
 //   start : [0xFE, 0, partBits]      partBits 0x01 LS, 0x02 RS, 0x04 LT, 0x08 RT, 0x10 gyro
-//   finish: [0xFE, 1, 0]             the pad stores the result here
+//   finish: [0xFE, 1, partBits]      the pad stores the parts named by the same bits
 //   abort : [0xFE, 2, 0]
+//
+// On finish the stock firmware applies and persists only the parts whose bit is
+// set (`0x1E33334…` reads the mask from the request), so an empty mask keeps the
+// sampled values in RAM until the pad is unplugged and nothing reaches flash.
 //
 // The pad never answers 0xFE, and the vendor app gives no per-part feedback for
 // this model either: it just runs a timer. We do better by watching the axes it
@@ -28,14 +32,18 @@ export const TRIGGER_PASSES = 3;
 export const STICK_SIDES = ['ls', 'rs'];
 export const TRIGGER_SIDES = ['lt', 'rt'];
 
-export function calibrationStartArgs(part) {
+export function partBits(part) {
   const bits = CALIBRATION_PARTS[part];
   if (!bits) throw new Error(`unknown calibration part: ${part}`);
-  return [CALIBRATION_START, bits];
+  return bits;
 }
 
-export function calibrationFinishArgs() {
-  return [CALIBRATION_FINISH, 0];
+export function calibrationStartArgs(part) {
+  return [CALIBRATION_START, partBits(part)];
+}
+
+export function calibrationFinishArgs(part) {
+  return [CALIBRATION_FINISH, partBits(part)];
 }
 
 export function calibrationAbortArgs() {

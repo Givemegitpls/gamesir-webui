@@ -31,8 +31,13 @@ const throws = (fn) => {
 check('sticks start frame', same(calibrationStartArgs('sticks'), [0, 0b0011]));
 check('triggers start frame', same(calibrationStartArgs('triggers'), [0, 0b1100]));
 check('motion start frame', same(calibrationStartArgs('motion'), [0, 0b10000]));
-check('unknown part is rejected', throws(() => calibrationStartArgs('rumble')));
-check('finish frame is calType 1 without parts', same(calibrationFinishArgs(), [1, 0]));
+check('unknown start part is rejected', throws(() => calibrationStartArgs('rumble')));
+// The pad applies and stores only the parts named on finish; a zero mask left the
+// calibration in RAM, so it was lost when the pad was unplugged.
+check('sticks finish frame keeps the parts', same(calibrationFinishArgs('sticks'), [1, 0b0011]));
+check('triggers finish frame keeps the parts', same(calibrationFinishArgs('triggers'), [1, 0b1100]));
+check('motion finish frame keeps the parts', same(calibrationFinishArgs('motion'), [1, 0b10000]));
+check('unknown finish part is rejected', throws(() => calibrationFinishArgs('rumble')));
 check('abort frame is calType 2 without parts', same(calibrationAbortArgs(), [2, 0]));
 
 check('part bits match the vendor enum', same(CALIBRATION_PARTS, { sticks: 3, triggers: 12, motion: 16 }));

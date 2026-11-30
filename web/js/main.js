@@ -1316,7 +1316,7 @@ async function finishCalibration(auto = false) {
   session.saving = true;
   renderCalPanel();
   try {
-    await hid.calibrate(calibrationFinishArgs());
+    await hid.calibrate(calibrationFinishArgs(session.part));
     log(`calibration saved: ${session.part}${auto ? ' (motion, timer)' : ''}`);
     statusKey(auto ? 'cal.savedMotion' : 'cal.saved', {}, 'ok');
     calSession = null;
