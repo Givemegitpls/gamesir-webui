@@ -122,8 +122,10 @@ Deadzone value 50 blocked noticeably *less* than half of travel — the value-to
 produced zero frames — replies only come in response to host commands. The vendor app therefore writes a
 heartbeat (`[0x0F, 0xF2, 0]`) right after opening the device, and only then does the `0x12` key-state stream
 (≈1 kHz) start flowing. Any capture script must send something first; JSON-style "listen only" sees nothing.
-Consequence for calibration: there is no spontaneous `CalibrationResponse` to catch — the host has to ask
-(`0xFD` / `0xFE`), which still needs the mode/state values decoded.
+Consequence for calibration: there is no spontaneous `CalibrationResponse` to catch. The host asks with
+`0xFE`; `0xFD` is not handled by this firmware at all (dispatch: `0x1E32E3A`, report id `0x0F`, jump table
+for commands 1..32, then `0x1E32ECA: if (cmd == 0xFE) -> calibration`, `0x1E32ED0: cmd 0xF2 -> heartbeat`,
+everything else is ignored). The vendor row `0F FD m` is for the DLL models, not the Cyclone 2.
 
 **The pad sleeps aggressively** and then produces no report traffic at all; on wake the USB identity and hidraw
 node can change (`0575` <-> `100b`), which drops a `uaccess` ACL applied to the old node. Keep the udev rule in
