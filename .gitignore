@@ -9,3 +9,14 @@ dumps/
 # Python
 __pycache__/
 *.pyc
+
+# C2 firmware tooling: fetched engines and local firmware images
+c2fw/fw-re/jl-toolchain/
+c2fw/fw-re/jl-uboot-tool/
+c2fw/fw-re/.jlpy/
+c2fw/backups/
+*.flash.bin
+
+# Vendor firmware binaries (metadata stays)
+firmware/t3xs-40.41/*.fwpkg
+firmware/t3xs-40.41/*.bin

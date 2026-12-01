@@ -206,10 +206,102 @@ xbox в любом. Комбинация M + A пишет глобальные �
 моделях не проверялись. Наблюдённые product id Cyclone 2: `0x100b` (донгл), `0x1053` (провод),
 `0x0575`, `0x101d`.
 
+## Прошивка пада: позиционная раскладка ABXY в NS по BT
+
+Сток V3.52 в NS по Bluetooth отдаёт «буквы» (зависит от последнего проводного
+режима). Патч делает раскладку позиционной и по проводу, и по BT, не трогая
+XInput/DS4. Адреса, байты и объяснение — в
+[`docs/stock-bt-abxy-patch.md`](docs/stock-bt-abxy-patch.md); ниже короткий путь.
+
+### 0. Один раз поставить тулинг
+
+```
+cd ~/Projects/own/gamesir-connect
+c2fw/setup.sh
+```
+
+Скрипт скачает JieLi toolchain (136 МБ, sha-pinned) и `jl-uboot-tool`,
+создаст `c2fw/fw-re/.jlpy` с `pyyaml/crcmod/pycryptodomex/tqdm`. Всё это в
+`.gitignore`; повторный запуск ничего не ломает. Если PyPI недоступен,
+`setup.sh` сам пробует зеркало Tsinghua (можно задать свой `PIP_INDEX_URL`).
+
+### 1. Снять текущий образ (лучше, чем искать готовый)
+
+`read` ничего не пишет в пад. Нужны пад на кабеле в XInput (LED зелёный) и root
+только на `/dev/sg`:
+
+```
+cd ~/Projects/own/gamesir-connect
+sudo c2fw/fw-re/jlflash.sh enter pad
+sudo c2fw/fw-re/jlflash.sh read ~/c2-current.flash.bin
+ls -l ~/c2-current.flash.bin            # ожидается 487424 байта (0x77000)
+sha256sum ~/c2-current.flash.bin
+c2fw/fw-re/.jlpy/bin/python c2fw/fw-re/mkufw.py verify ~/c2-current.flash.bin
+```
+
+`enter` сам находит debug-log или посылает вендорскую HID-команду; если не
+получилось — зажать **Home + Options** и вставить кабель (или держать обе
+кнопки ~2 с при подключённом USB). `read` оставляет пад в бутлоадере: если
+дальше не шьёте, верните его командой `sudo c2fw/fw-re/jlflash.sh reset` или
+передёрните кабель. Если `sha256` дампа равен
+`2a168f52f261b6f9f28359e7e6c6727a60727f7e748a7b42af78e5e357f66da9` — патч уже
+зашит, дальше можно не идти.
+
+### 2. Чистый сток, если своего дампа нет
+
+Скрипт патчит только чистый сток V3.52 (`9d0ca7a1…`): он сверяет sha, байты
+входа `0x4AF74`, хвост `0x4AF9E` и пустую область пещеры. Известный чистый дамп
+лежит в `c2fw/backups/stock-flash-20261130.bin`. Чужой/неизвестный образ
+вслепую не патчить.
+
+### 3. Собрать
+
+```
+cd ~/Projects/own/gamesir-connect
+tools/build-bt-ns-v2.sh ~/c2-current.flash.bin ~/c2-bt-ns-v2.flash.bin
+# без аргументов возьмёт c2fw/backups/stock-flash-20261130.bin
+```
+
+Скрипт соберёт пещеру, пропатчит `app.bin`, прогонит `mkufw.py build/verify` и
+сверит оба хеша с зашитым образом (`2a168f52…` / `9fcb6ebd…`). Проверено: из
+этого стока образ воспроизводится байт-в-байт.
+
+### 4. Зашить
+
+```
+cd ~/Projects/own/gamesir-connect
+sudo c2fw/fw-re/jlflash.sh write ~/c2-bt-ns-v2.flash.bin
+```
+
+Пишет 0x77000 байт по смещению 0x1000, читает назад, сверяет и сбрасывает пад.
+Пад должен быть на кабеле в XInput: в NS/DS4 сток не шьётся. Если `write` не
+находит bootloader — `sudo c2fw/fw-re/jlflash.sh enter pad`, затем Home + Options.
+
+### 5. Откат
+
+```
+sudo c2fw/fw-re/jlflash.sh write ~/c2-current.flash.bin
+# или известный сток:
+sudo c2fw/fw-re/jlflash.sh write c2fw/backups/stock-flash-20261130.bin
+```
+
+### 6. Приёмка
+
+```
+python3 tools/ns-watch.py /dev/input/eventN 40
+```
+
+Нажимать по одному: низ, право, верх, лево. Ожидания (подробная таблица — §7
+документа): проводной XInput `304/305/308/307`; проводной NS и BT NS
+`304/305/307/308`; BT DS4 после проводного NS `304/305/307/308`. Ключевой
+тест — BT NS после загрузки в проводном XInput.
+
 ## Инструменты
 
 ```
 tools/c2.py                     # hidraw CLI: dump / read / verify / set
+tools/build-bt-ns-v2.sh         # пересобрать зашитый образ: сток V3.52 + патч ABXY для NS по BT
+tools/ns-watch.py               # evdev-вывод кодов кнопок для приёмки раскладки NS/DS4
 tools/restore.py                # восстановление страниц из бэкапа (--dir или --json), с --dry-run
 tools/check-roundtrip.mjs       # прогон живых дампов через наши кодировщики маппингов и макросов
 tools/extract-actions.py        # выгрузка словаря кодов действий из app.asar -> web/js/actions.json
@@ -265,6 +357,15 @@ node --test tools/*.mjs                 # тесты протокола, реж�
 
 Подробности разбора, раскладка профиля и смещения — в
 [`.opencode/NOTES.md`](.opencode/NOTES.md).
+
+Внешние данные по железу, задержке и раскладке Switch — в
+[`docs/cyclone2-findings.md`](docs/cyclone2-findings.md); индекс сторонних
+проектов по прошивке и конфигу — в
+[`docs/cyclone2-re-projects.md`](docs/cyclone2-re-projects.md).
+
+Патч стоковой прошивки, который делает раскладку ABXY позиционной в NS и по
+проводу, и по Bluetooth (без «сначала кабель»), — в
+[`docs/stock-bt-abxy-patch.md`](docs/stock-bt-abxy-patch.md).
 
 ## Что не сделано
 
