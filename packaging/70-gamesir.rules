@@ -15,3 +15,6 @@ KERNEL=="hidraw*", ATTRS{idVendor}=="3537", MODE="0660", GROUP="input", TAG+="ua
 # (HOME indicator green). In DS4 (054c:09cc) or Switch modes the vendor config
 # channel does not exist at all - no rule can bring it back; use View + Menu
 # (hold ~2 s) to cycle back to XInput. Live gamepad input needs no rule.
+
+# SInput mode (2E8A:10C6): SDL's SInput driver and Steam open hidraw directly.
+KERNEL=="hidraw*", ATTRS{idVendor}=="2e8a", ATTRS{idProduct}=="10c6", MODE="0660", GROUP="input", TAG+="uaccess"

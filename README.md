@@ -85,15 +85,20 @@ sudo udevadm control --reload-rules && sudo udevadm trigger --action=change --su
 
 ```
 KERNEL=="hidraw*", ATTRS{idVendor}=="3537", MODE="0660", GROUP="input", TAG+="uaccess"
+KERNEL=="hidraw*", ATTRS{idVendor}=="2e8a", ATTRS{idProduct}=="10c6", MODE="0660", GROUP="input", TAG+="uaccess"
 ```
+
+Вторая строка — для экспериментального SInput-режима (`2e8a:10c6`): SDL/Steam
+открывают его hidraw напрямую.
 
 Что здесь важно:
 
-- матчится только вендор GameSir, никакие другие hidraw-ноды не затрагиваются;
-- **правило работает только в XInput-режиме**: вендорский интерфейс `0x3537` существует лишь там
+- матчатся только вендор GameSir (`3537`) и SInput (`2e8a:10c6`), другие hidraw-ноды не затрагиваются;
+- **правило для `3537` работает только в XInput-режиме**: вендорский интерфейс `0x3537` существует лишь там
   (индикатор HOME зелёный). В режимах DS4 (`054c:09cc`) и Switch вендорского канала нет вообще,
   и никакое правило его не вернёт — режимы переключаются на самом паде: зажать **View + Menu** на ~2 секунды
   (режимы идут по кругу, цвет индикатора HOME: зелёный = XInput, синий = DS4, красный = NS);
+- у SInput тоже нет вендорского канала; его правило нужно только чтобы SDL/Steam открыли hidraw;
 - живой ввод (стики, курки, кнопки) правил не требует — это Gamepad API;
 - префикс `70-` не косметика: ACL по тегу `uaccess` применяется в
   `73-seat-late.rules`, поэтому правило с номером `73` или больше ставит тег
@@ -301,6 +306,7 @@ python3 tools/ns-watch.py /dev/input/eventN 40
 ```
 tools/c2.py                     # hidraw CLI: dump / read / verify / set
 tools/build-bt-ns-v2.sh         # пересобрать зашитый образ: сток V3.52 + патч ABXY для NS по BT
+tools/build-sinput-skeleton.sh  # сток V3.52 + SInput USB-скелет (2E8A:10C6, экспериментальный)
 tools/ns-watch.py               # evdev-вывод кодов кнопок для приёмки раскладки NS/DS4
 tools/restore.py                # восстановление страниц из бэкапа (--dir или --json), с --dry-run
 tools/check-roundtrip.mjs       # прогон живых дампов через наши кодировщики маппингов и макросов

@@ -780,14 +780,23 @@ module-level состояние (`setMotionAvailable`, `pushMotionReport`, `moti
   полями, видна всегда; `#zone-status` (`flex: 1 1 100%`, `:empty` скрыт) остался только под
   результаты записи. Из `updateButtons()` убрано подставление/сброс `live.zoneNeedsDevice`.
 - Кнопка `#zone-write` пишет пару в страницы 1–4 одним проходом: `writeStickZones(hid, page, ...)`
-  шлёт по три байта на стик (`0x228 dead_en=1, 0x229 inner, 0x22a outer`; RS — `0x248…0x24a`),
-  затем `readStickZones()` проверяет чтением назад. `dead_en` ставится намеренно: с нулём значения
+  шлёт по пять байт на стик (`0x228 dead_en=1, 0x229 inner, 0x22a outer, 0x22b antiBegin,
+  0x22c antiEnd`; RS — `0x248…0x24c`), затем `readStickZones()` проверяет чтением назад.
+  `dead_en` ставится намеренно: с нулём значения
   в профиле не действуют (вендор делает так же). Результат — в `#zone-status` и в лог; при открытой
   в редакторе странице 1–4 те же байты патчатся в `original`/`desired`, чтобы не терять чужие правки
   и не показывать фантомный дифф.
 - Подписи слайдеров переиспользуют `field.center` / `field.edge` («внутренняя, %» / «внешняя, %»);
   ключ `live.tolerance` удалён. E2E `tools/test-editor.mjs` кликает кнопку на фейковом WebHID и
   проверяет, что ушли 8 кадров (`p1..p4` × `0x228`/`0x248`, payload `1, inner, outer`).
+- **Обновлено 10.12: anti-пара в живой карточке.** К `#zone-inner`/`#zone-outer` добавлены
+  `#zone-anti-begin` (0…90, по умолчанию 0) и `#zone-anti-end` (10…100, по умолчанию 100) —
+  заводская пара anti. Обе пары держат зазор 10%: `clampZoneValues()` в `protocol.js` поверх
+  общего `clampPair()` (старый `clampZonePair()` остался обёрткой). Кольца рисует только пара
+  inner/outer: геометрия anti на железе не проверена, поэтому второе кольцо сознательно не
+  рисуется, значения просто хранятся и пишутся. `main.js` (`loadCurrent`/`patchZoneBytes`/
+  `writeZonesToProfiles`) синхронизирует и сверяет все четыре значения. E2E `tools/test-editor.mjs`:
+  8 кадров, payload `1, inner, outer, antiBegin, antiEnd`, `len = 5`.
 
 ## Стоковая прошивка: конвейер патча (30.11)
 
@@ -836,3 +845,124 @@ module-level состояние (`setMotionAvailable`, `pushMotionReport`, `moti
 - Патчи защёлок `0x1E39E32` и `0x1E44CE2` (запись `0xEBCD = 1`) на поведение NS **не влияют**;
   пад после тестов возвращён на чистый сток (`9d0ca7a1…`). Исправно работающий путь флага `0x2d`
   есть, но место его чтения при входе в NS не найдено.
+
+### SInput vs DS4 (10.12, статический разбор V3.52)
+
+- SInput в стоке **отсутствует**: нет дескриптора (префикс `05 01 09 05 a1 01 85 01 06 00 ff 09 20`
+  и маркер `05 85 09 44` не встречаются) и нет `2E8A:10C6` (единственное `8a 2e`, файл `0x392DB`, —
+  код). BT-«steam» стока = `HORIPAD STEAM`, в таблицу `SDL_IsJoystickSInputController` не входит.
+- DS4-данные в `app.bin`: device descriptor `0x1E5AC8C` (файл `0x5AB6C`), report descriptor
+  `0x1E583F1` (файл `0x582D1`, 467 B), config-голова `0x1E58675` (файл `0x58555`, 9 B,
+  `wTotalLength=0xE1`, 4 интерфейса), «Wireless Controller» UTF‑16 `0x1E5B1A4`.
+- Device-дескрипторы режимов: `0x1E5AC32` (3537:1052), `0x1E5AC56…` (2563:4577/2576/0576),
+  `0x1E5AC8C` (054C:09CC), `0x1E5AC9E` (3537:0157), `0x1E5ACB0` (5437), `0x1E5ACC2` (0163),
+  `0x1E5ACD4` (0178), `0x1E5ACE6` (01AB), `0x1E5ACF8` (20D6:A711), `0x1E5AD0A` (057E:2009),
+  `0x1E5AD1C` (0141), `0x1E5AD40` (1053), `0x1E5AD64` (015A). Абсолютных xref на них нет
+  (кроме строки `[Info]: [USB]%s` по `0x1E5AC44` — это НЕ descriptor).
+- `0x1E358DC` — `uac_mic_stream_open`, не identity. BT-identity — `FUN_01E3DB42` по `0xA420`.
+- Пещеры: `0x1E72020` (58 B, ABXY), нулевые прогоны `0x1E71DB8` (1032 B), `0x1E7254B` (933 B),
+  `0x1E71A35` (893 B). `--resize` растит `app.bin` до служебных областей.
+- План и оценка: `docs/sinput-mode-plan.md`. Вывод: новый режим, не байт-патч; неизвестны
+  выбор USB-дескриптора, sender DS4-отчёта, диспетчер host-OUT.
+
+### SInput/DS4: таблицы дескрипторов и режимы (10.12, Ghidra)
+
+- Ghidra-проект: образ `app.bin` (V3.52) импортирован как `pi32v2:LE:32:default`,
+  база `0x1E00120`, модуль `quarkslab/ghidra-jieli` PR #1. Готовый проект —
+  `/tmp/opencode/ghidra-proj/c2` (не переживёт перезагрузку).
+- USB-режим — байт `0xEBA3` (0..15, `>15` = без HID). `FUN_01E42888`
+  («usb change mode»): ps4→0, xinput→2, switch_ps3→6, dinput→10, android→11,
+  switch_enc→12, `0x54` = без HID. `FUN_01E3BD18`: проводной PS4 (`0xEBE9`
+  0/1) → `0xEBA3 = 0`, т.е. **DS4 = индекс 0**.
+- Таблицы на индекс 0..7 (второй набор +0x20 — другой канал):
+  интерфейс `0x1E59CA0`, report-дескриптор `0x1E59CE0`, длина `0x1E59D20`,
+  config-голова `0x1E59D60`. `FUN_01E345DA` (`usb_get_config_desc`) берёт
+  голову `PTR_DAT_01E59D60[idx]` при `idx<0x10` и `(0xDFEF>>idx)&1`, длину и
+  `bNumInterfaces` считает по колбэкам. HID-интерфейс — `0x1E33D44`.
+- `FUN_01E33FB0`: эндпоинты по `0xEBA3`: 3=Switch, 2=XInput, иначе HID;
+  IN `0x82`, OUT `0x02`, maxp `0x40` (48-байтовые SInput-команды пройдут).
+- DS4-энкодер — район `0x1E47A00..0x1E48C00`: пишет `0xA1`
+  (`(&DAT_000013DA)[state] = 0xa1`), кнопки из `state+0x13D2..0x13D9`,
+  стики/курки/IMU. Точка отправки — см. ниже (раздел обновлён).
+- План обновлён: `docs/sinput-mode-plan.md` (§2.5, §2.6, §4–§5).
+- Точка отправки USB-отчёта: `usb_g_ep_write` стока = `0x1E356FE` (сверено с
+  SDK `cpu.a:usb.c.o` через `sdklib.sh` + reloc), алиас `usb_g_intr_write` =
+  `0x1E469FE`. Диспетчер `0x1E4E1B6` делает `tbh` по `0xEBA3`; кейсы 0/1 (DS4)
+  копируют 64 B из RAM `0xE1A4` в DMA `[0xEBA0+680]` (`0xEE48`) и зовут
+  `usb_g_intr_write(0, 2, buf, 64)`. То есть USB-отчёт DS4 = 64 B, размер
+  совпадает с SInput — можно конвертировать в DMA-буфере перед отправкой.
+  Второй путь — `0x1E4F3FE` (ep 4, 64 B); BT отдельно.
+- Сборщик USB-отчёта DS4 — `FUN_01E4D550`, буфер `0xFCAC` (64 B): `[0]=1`,
+  `[1..4]` sticks (`0x10791.. -0x80`; Y = `(raw>>8)^0x7f`), `[5]` hat+лиц. кнопки,
+  `[6]` биты+L3/R3, `[7]` `(EBBE<<2)|0/1`, `[8]` LT, `[9]` RT, `[10..11]` таймстамп.
+  IMU в 12..23 не пишет; для SInput брать из `0xEDF0`.
+- Диспетчер отправки `0x1E4EC3A`: `tbh` по `0xEBA3` (таблица `0x1E4EC5E`,
+  target = base + 2*entry); кейс 0 (`0x1E4EC7C`) копирует 64 B `0xFCAC`→DMA
+  `0xEE48` и зовёт `usb_g_intr_write`.
+- Host-OUT: диспетчер `0x1E3363E` (таблица `0x1E3366A`); кейс 0 → `0x1E3368A`
+  → `FUN_01E3288E`: id 5, bit0 румбл (`buf[4]/[5]`→`base+95/96`), bit1 RGB
+  (`buf[6..8]`→`base+166`), затем магия `05 0C 41 50 50`.
+- Длина report-дескриптора по режиму — таблица `0x1E59D20` (функция `0x1E33ADA`);
+  подтверждает descriptor-таблицы из §2.5.
+- **USB-скелет SInput собран (10.12)**: `tools/build-sinput-skeleton.sh` →
+  `c2fw/backups/stock-sinput-skel.flash.bin` (sha `c8cb3602…`, `mkufw verify` OK).
+  Патчи V3.52: device descriptor `0x1E5AC8C` → `2E8A:10C6`; report-desc pointer
+  `0x1E59CE0[0]` → `0x1E71A38` (158 B), длина `0x1E59D20[0]` = 158; builder case 0
+  `0x1E4EC7C` → `call stub` (стоковый `goto` на копию в `0xE1A4` не тронут);
+  host-OUT case 0 `0x1E3368A` → `call out`, `0x1E3368E` → `goto return`.
+  Код: `0x1E71AD8` stub, `0x1E71AE0` конвертер, `0x1E7205C` OUT-обработчик.
+  Скелет: state 0x01 (кнопки/лепестки; стики 0, IMU 0) + features 0x02 на `03 02`
+  + румбл `03 01`. На паде не проверялся.
+
+### SInput USB: рабочий скелет (10.12)
+
+- Образ `c2fw/backups/stock-bt-ns-v2-sinput.flash.bin` (sha `d78156d0…`,
+  app `7eab62d7…`) **работает на паде**: `2e8a:10c6`, report descriptor 158 B,
+  стабильно без Steam; стики и курки проверены захватом hidraw (int16,
+  ±32767 / −32768…32767), кнопки — следующим тестом.
+- Две причины прошлых лупов: (1) stub делал вложенный `call` без сохранения
+  `rets` — `rts` уходил в цикл, watchdog сбрасывал пад через ~4 с;
+  (2) оси/курки в скелете были намеренно нулевые. Фиксы: `[--sp] = rets` /
+  `{rets} = [sp++]` в stub; маппинг `(byte-128)*257` для стиков и
+  `byte*257-32768` для курков.
+- Диагностика по слоям: descriptor-only (без кода) стабилен; conv (stub+
+  конвертер) с fix стабилен; полный образ стабилен. Это позволило отделить
+  дескрипторы от кода.
+- udev: в `packaging/70-gamesir.rules` добавлено правило для
+  `2e8a:10c6` (SInput); после установки `/dev/hidraw5` получает ACL
+  `user:alex:rw-`.
+- Ещё не сделано: IMU (нулевой; features его рекламирует), батарея (80 %),
+  BT-идентичность/SDP, run/BT. Откат: `stock-bt-ns-v2.flash.bin` или
+  `full-20261210.bin`.
+- **SInput USB, финальное состояние 10.12:** после `d78156d0…` (оси) найден
+  int16-wrap: `(byte-128)*257` при полном влево даёт `-128*257=-32896`, что
+  заворачивается в `+32640` и читается как «вправо»; при малых отклонениях
+  не видно. Фикс — масштаб `*256`. Текущий образ
+  `stock-bt-ns-v2-sinput.flash.bin` sha `801a5925…` (app `adf55a33…`):
+  записан и верифицирован, в игре не проверялся (пользователь остановился).
+  Проверенный до фикса `d78156d0…`: стики/курки работают, правое ок.
+- **Восстановление после ресет-лупа:** пад на батарее, поэтому «выдернуть
+  кабель» не выключает; вход в `4c4a:2342` получился через штатное комбо
+  (Home + Menu при включении). Откат — `stock-bt-ns-v2.flash.bin`
+  (`2a168f52…`) или полный `full-20261210.bin` (sha `4bc0b21e…`).
+- udev: `packaging/70-gamesir.rules` теперь содержит строку для
+  `2e8a:10c6`; после `setup-udev.sh` hidraw5 получает ACL `user:alex:rw-`.
+
+### Live-card deadzones / SInput paddles (10.12)
+
+- Live-card пишет 5 байт на стик: `dead_en, inner, outer, antiBegin, antiEnd`
+  (`0x228…0x22C`, `0x248…0x24C`), одним пакетом; `readStickZones` читает
+  `frame[5..9]`. Подписи: `внутренняя`, `внешняя`, `анти: начало`,
+  `анти: конец` (без `, %`), кнопка `Записать`, inputs `80px`, gap `8px`.
+  `field.center/edge` общие с редактором профиля; SVG-кольца anti нет.
+- SInput-лепестки: первый бит (byte4 bit6) идёт в токен `paddle2`, второй
+  (bit7) в `paddle1`. Токены наследуют SDL2-нумерацию, поэтому 0x40 и есть
+  левый лепесток (LEFT_PADDLE1); наши биты: left→0x40, right→0x80.
+- Features-reply проверен: `02 02 01 00 FF 02 03 20 B8 0B 04 00 00 08 FF CF 0F 00`.
+- SInput-лепестки, окончательно (10.12): физический захват left→b4.6,
+  right→b4.7. SDL mapping `paddle2:b8,paddle1:b9`, но токены mapping-строки
+  хранят нумерацию SDL2: `paddle1`=`RIGHT_PADDLE1`, `paddle2`=`LEFT_PADDLE1`
+  (`SDL_oldnames.h`). Значит естественные биты (left→`0x40`, right→`0x80`)
+  дают left=LEFT_PADDLE1, right=RIGHT_PADDLE1 — проверено программой на
+  SDL3 (`SDL_GetGamepadButton`). Swap битов делал инверсию и откачен.
+  Образ `stock-bt-ns-v2-sinput.flash.bin` sha `801a5925…`, app `adf55a33…`.
