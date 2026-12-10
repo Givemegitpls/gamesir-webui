@@ -333,7 +333,7 @@ code {
 .zone-bar {
   display: flex;
   align-items: flex-end;
-  gap: 12px;
+  gap: 8px;
   flex-wrap: wrap;
   margin-top: 12px;
 }
@@ -362,7 +362,7 @@ code {
   font-size: 12px;
 }
 .tol input[type="number"] {
-  width: 96px;
+  width: 80px;
 }
 
 /* gyro group: bubble level + compact numbers */

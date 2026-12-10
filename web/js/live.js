@@ -8,7 +8,7 @@
 import { isCentered, pickGamepad, readButtons, readInputs } from './gamepad.js';
 import { onLangChange, t } from './i18n.js';
 import { ACCEL_PER_G, motionState } from './motion.js';
-import { clampZonePair } from './protocol.js';
+import { clampZoneValues } from './protocol.js';
 
 const RANGE = 100; // viewBox units per 1.0 of axis travel
 const DASH = '—';
@@ -28,6 +28,8 @@ export function startLiveView(doc = document, onMode = () => {}) {
   const info = doc.getElementById('padinfo');
   const innerInput = doc.getElementById('zone-inner');
   const outerInput = doc.getElementById('zone-outer');
+  const antiBeginInput = doc.getElementById('zone-anti-begin');
+  const antiEndInput = doc.getElementById('zone-anti-end');
   const ltBar = doc.getElementById('lt-bar');
   const rtBar = doc.getElementById('rt-bar');
   const ltVal = doc.getElementById('lt-val');
@@ -54,15 +56,29 @@ export function startLiveView(doc = document, onMode = () => {}) {
     if (stick.badge) stick.badge.textContent = t('live.centred');
   }
 
+  // The card carries two pairs per stick: the deadzone (inner/outer) and the
+  // anti-deadzone (antiBegin/antiEnd). The same value applies to both sticks,
+  // exactly like the profile write below.
   const zoneValues = () => ({
     inner: inputNumber(innerInput, 2),
     outer: inputNumber(outerInput, 100),
+    antiBegin: inputNumber(antiBeginInput, 0),
+    antiEnd: inputNumber(antiEndInput, 100),
   });
 
-  // The card owns the pair: the number fields keep the 10% gap and the rings
-  // follow them, so what the picture shows is what a write would store.
+  const ZONE_FIELDS = [
+    [innerInput, 'inner'],
+    [outerInput, 'outer'],
+    [antiBeginInput, 'antiBegin'],
+    [antiEndInput, 'antiEnd'],
+  ];
+
+  // The card owns the pairs: the number fields keep the 10% gap and the rings
+  // follow the deadzone pair, so what the picture shows is what a write would
+  // store. The anti pair is kept in the fields too (the profile write carries it);
+  // it has no ring of its own because the vendor semantics of anti are unverified.
   function syncZoneRings() {
-    const { inner, outer } = clampZonePair(zoneValues());
+    const { inner, outer } = clampZoneValues(zoneValues());
     for (const stick of Object.values(sticks)) {
       stick.tolerance?.setAttribute('r', String((inner / 100) * RANGE));
       stick.edge?.setAttribute('r', String((outer / 100) * RANGE));
@@ -77,17 +93,18 @@ export function startLiveView(doc = document, onMode = () => {}) {
   }
 
   function onZoneChange(event) {
-    const moved = event?.target === outerInput ? 'outer' : 'inner';
-    const zones = clampZonePair(zoneValues(), moved);
-    if (innerInput) innerInput.value = String(zones.inner);
-    if (outerInput) outerInput.value = String(zones.outer);
+    const moved = ZONE_FIELDS.find(([input]) => input === event?.target)?.[1] ?? 'inner';
+    const zones = clampZoneValues(zoneValues(), moved);
+    for (const [input, key] of ZONE_FIELDS) {
+      if (input) input.value = String(zones[key]);
+    }
     syncZoneRings();
   }
 
-  innerInput?.addEventListener('input', onZoneInput);
-  outerInput?.addEventListener('input', onZoneInput);
-  innerInput?.addEventListener('change', onZoneChange);
-  outerInput?.addEventListener('change', onZoneChange);
+  for (const [input] of ZONE_FIELDS) {
+    input?.addEventListener('input', onZoneInput);
+    input?.addEventListener('change', onZoneChange);
+  }
   syncZoneRings();
 
   let lastKey = null;
@@ -207,7 +224,7 @@ export function startLiveView(doc = document, onMode = () => {}) {
     }
 
     const input = readInputs(pad);
-    const zones = clampZonePair(zoneValues());
+    const zones = clampZoneValues(zoneValues());
     const tol = zones.inner / 100;
     const rim = zones.outer / 100;
     for (const [name, position] of [
@@ -324,12 +341,13 @@ export function startLiveView(doc = document, onMode = () => {}) {
   start();
 
   return {
-    // The write button lives in main.js; it reads and sets the same pair.
+    // The write button lives in main.js; it reads and sets the same four values.
     zones: () => zoneValues(),
     setZones(next) {
-      const zones = clampZonePair({ ...zoneValues(), ...next });
-      if (innerInput) innerInput.value = String(zones.inner);
-      if (outerInput) outerInput.value = String(zones.outer);
+      const zones = clampZoneValues({ ...zoneValues(), ...next });
+      for (const [input, key] of ZONE_FIELDS) {
+        if (input) input.value = String(zones[key]);
+      }
       syncZoneRings();
     },
     stop() {

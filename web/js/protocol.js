@@ -114,39 +114,65 @@ export function normalizeDeadzone(buffer, block, moved) {
   return changed;
 }
 
+// Clamp one two-handle pair (deadzone or anti-deadzone) to 0..100 keeping the
+// vendor gap. `moved` names the handle the user just edited: it wins the gap and
+// the partner gives way. A `start`/`end` pair is the shape shared by both pairs
+// of the live card, so the rule lives here once.
+export function clampPair({ start, end }, moved = 'start') {
+  const clamp = (value, lo, hi) => Math.min(Math.max(Math.round(Number(value) || 0), lo), hi);
+  let inside = clamp(start, 0, 100 - DEADZONE_GAP);
+  let outside = clamp(end, DEADZONE_GAP, 100);
+  if (outside - inside < DEADZONE_GAP) {
+    if (moved === 'start') outside = Math.min(100, inside + DEADZONE_GAP);
+    else inside = Math.max(0, outside - DEADZONE_GAP);
+  }
+  return { start: inside, end: outside };
+}
+
 // Same rule for the two sliders in the live card, which edit one pair of
 // numbers before it is written to the profiles. Without a `moved` hint the inner
 // handle wins: it is the value that is tuned first, so the outer one gives way.
 export function clampZonePair({ inner, outer }, moved = 'inner') {
-  const clamp = (value, lo, hi) => Math.min(Math.max(Math.round(Number(value) || 0), lo), hi);
-  let inside = clamp(inner, 0, 100 - DEADZONE_GAP);
-  let outside = clamp(outer, DEADZONE_GAP, 100);
-  if (outside - inside < DEADZONE_GAP) {
-    if (moved === 'inner') outside = Math.min(100, inside + DEADZONE_GAP);
-    else inside = Math.max(0, outside - DEADZONE_GAP);
-  }
-  return { inner: inside, outer: outside };
+  const { start, end } = clampPair({ start: inner, end: outer }, moved === 'inner' ? 'start' : 'end');
+  return { inner: start, outer: end };
+}
+
+// The live card edits both pairs of a stick: the deadzone (inner/outer) and the
+// anti-deadzone (antiBegin/antiEnd). Each pair keeps the same 10-point gap; the
+// moved handle is one of inner / outer / antiBegin / antiEnd and only decides
+// which of the two giving-way rules applies to its own pair.
+export function clampZoneValues(values = {}, moved = 'inner') {
+  const zone = clampPair(
+    { start: values.inner ?? 0, end: values.outer ?? 100 },
+    moved === 'outer' ? 'end' : 'start',
+  );
+  const anti = clampPair(
+    { start: values.antiBegin ?? 0, end: values.antiEnd ?? 100 },
+    moved === 'antiEnd' ? 'end' : 'start',
+  );
+  return { inner: zone.start, outer: zone.end, antiBegin: anti.start, antiEnd: anti.end };
 }
 
 // --- stick zones straight from the live card ---------------------------------
 //
-// The two sliders write the same pair of bytes into every profile page at once:
-// dead_en, inner (front_dead / beginDeadzone), outer (back_dead / endDeadzone).
-// dead_en is set on purpose: the vendor app does the same when a deadzone model
-// is edited, and with the flag at 0 the values in the profile do nothing.
-// The three bytes are contiguous, so one range write covers a whole stick.
+// The sliders write the same five bytes into every profile page at once:
+// dead_en, inner (front_dead / beginDeadzone), outer (back_dead / endDeadzone),
+// antiBegin (anti_front) and antiEnd (anti_back). dead_en is set on purpose: the
+// vendor app does the same when a deadzone model is edited, and with the flag at
+// 0 the values in the profile do nothing. The five bytes are contiguous, so one
+// range write covers a whole stick.
 
 function zoneRange(block) {
   const from = block.fields.enabled;
-  return { from, length: block.fields.edge - from + 1 };
+  return { from, length: block.fields.antiEnd - from + 1 };
 }
 
-export async function writeStickZones(hid, page, { inner, outer }) {
-  const { inner: inside, outer: outside } = clampZonePair({ inner, outer });
+export async function writeStickZones(hid, page, zones) {
+  const { inner, outer, antiBegin, antiEnd } = clampZoneValues(zones);
   let packets = 0;
   for (const block of STICK_BLOCKS) {
     const { from, length } = zoneRange(block);
-    const payload = [1, inside, outside];
+    const payload = [1, inner, outer, antiBegin, antiEnd];
     if (payload.length !== length) throw new Error(`unexpected zone range at 0x${from.toString(16)}`);
     await hid.command(
       CMD.writeProfile,
@@ -164,7 +190,13 @@ export async function readStickZones(hid, page) {
     const frames = await hid.commandRetry(CMD.readProfile, [page, (from >> 8) & 0xff, from & 0xff, length], 4, 100);
     const frame = frames.find((item) => item[4] >= length && ((item[2] << 8) | item[3]) === from);
     if (!frame) throw new Error(`no reply for zones at 0x${from.toString(16)}`);
-    return { enabled: frame[5] === 1, inner: frame[6], outer: frame[7] };
+    return {
+      enabled: frame[5] === 1,
+      inner: frame[6],
+      outer: frame[7],
+      antiBegin: frame[8],
+      antiEnd: frame[9],
+    };
   };
   return { ls: await readOne(STICK_BLOCKS[0]), rs: await readOne(STICK_BLOCKS[1]) };
 }

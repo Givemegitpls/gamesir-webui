@@ -52,13 +52,15 @@ export default {
   'live.offCentre': 'off centre: {value}',
   'live.bumpers': 'bumpers',
   'live.atOuter': 'reached the outer zone',
-  'live.zoneWrite': 'Write to profiles 1–4',
-  'live.zoneNeedsDevice': 'WebHID required: these fields write stick deadzones into profiles 1–4',
-  'live.zoneWriting': 'writing profiles 1–4: inner {inner}%, outer {outer}%…',
-  'live.zoneWritten': 'stored in every profile: inner {inner}%, outer {outer}%',
+  'live.zoneWrite': 'Write',
+  'live.zoneNeedsDevice': 'WebHID required: these fields write stick deadzones and anti-deadzones into profiles 1–4',
+  'live.zoneWriting':
+    'writing profiles 1–4: inner {inner}%, outer {outer}%, anti {antiBegin}–{antiEnd}%…',
+  'live.zoneWritten':
+    'stored in every profile: inner {inner}%, outer {outer}%, anti {antiBegin}–{antiEnd}%',
   'live.zoneMismatch': 'read-back mismatch on pages {pages}',
   'live.rawHint':
-    'Values are read raw, without the firmware deadzone: if the stick is at rest but the dot is not centred or the axes are not highlighted, the centre is off. The fields set the stick deadzone pair and write it into all four profiles at once.',
+    'Values are read raw, without the firmware deadzone: if the stick is at rest but the dot is not centred or the axes are not highlighted, the centre is off. The fields set the stick deadzone pair and the anti-deadzone pair and write both into all four profiles at once.',
   'live.buttonTest': 'Button test',
   'live.buttonTestHint': 'Shows what the pad actually reports to the host.',
   'live.groupSticks': 'Sticks',
@@ -242,10 +244,10 @@ export default {
   'block.clicky.rt': 'Clicky RT',
 
   'field.enabled': 'zone on',
-  'field.center': 'inner, %',
-  'field.edge': 'outer, %',
-  'field.antiBegin': 'anti: start, %',
-  'field.antiEnd': 'anti: end, %',
+  'field.center': 'inner',
+  'field.edge': 'outer',
+  'field.antiBegin': 'anti: start',
+  'field.antiEnd': 'anti: end',
 
   'fun.reportRate': 'Report rate',
   'fun.dpadDiagonalLock': 'D-pad diagonal lock',

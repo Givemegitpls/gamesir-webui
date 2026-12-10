@@ -252,9 +252,14 @@ check(
 // It needs the config channel, so the fake device records what went out.
 const zoneWrite = await evaluate(`(async () => {
   const inner = document.getElementById('zone-inner');
-  const outer = document.getElementById('zone-outer');
+  const antiBegin = document.getElementById('zone-anti-begin');
+  const antiEnd = document.getElementById('zone-anti-end');
   inner.value = '15';
   inner.dispatchEvent(new Event('input'));
+  antiBegin.value = '20';
+  antiBegin.dispatchEvent(new Event('input'));
+  antiEnd.value = '60';
+  antiEnd.dispatchEvent(new Event('input'));
   document.getElementById('zone-write').click();
   await new Promise((done) => setTimeout(done, 6000));
   return {
@@ -273,11 +278,18 @@ check(
   JSON.stringify((zoneWrite.writes ?? []).map((write) => `p${write[0]}@0x${write[1].toString(16)}`)),
 );
 check(
-  'zone write enables the zone and carries the pair',
-  (zoneWrite.writes ?? []).every((write) => write[2] === 3 && write[3] === 1 && write[4] === 15),
+  'zone write enables the zone and carries both pairs',
+  (zoneWrite.writes ?? []).every(
+    (write) =>
+      write[2] === 5 && write[3] === 1 && write[4] === 15 && write[5] === 100 && write[6] === 20 && write[7] === 60,
+  ),
   JSON.stringify((zoneWrite.writes ?? []).slice(0, 2)),
 );
-check('zone status reports the stored pair', /15/.test(zoneWrite.status), zoneWrite.status);
+check(
+  'zone status reports the stored pairs',
+  /15/.test(zoneWrite.status) && /20/.test(zoneWrite.status) && /60/.test(zoneWrite.status),
+  zoneWrite.status,
+);
 check('the button is enabled while connected', zoneWrite.button === false, String(zoneWrite.button));
 
 // --- the trigger hint follows the calibration session -------------------------

@@ -48,7 +48,8 @@ class El {
     this.hidden = false;
     this.style = {};
     this.dataset = {};
-    this.value = { 'zone-inner': '2', 'zone-outer': '100' }[id] ?? '';
+    this.value =
+      { 'zone-inner': '2', 'zone-outer': '100', 'zone-anti-begin': '0', 'zone-anti-end': '100' }[id] ?? '';
     this.attrs = {};
     this.classList = new ClassList();
     this.listeners = new Map();
@@ -88,6 +89,8 @@ for (const id of [
   'padinfo',
   'zone-inner',
   'zone-outer',
+  'zone-anti-begin',
+  'zone-anti-end',
   'lt-bar',
   'rt-bar',
   'lt-val',
@@ -280,10 +283,59 @@ check(
 );
 el('zone-inner').value = '30';
 
+// --- anti-deadzone pair fields (same gap rule) ------------------------------
+
+check(
+  'anti fields default to the factory pair',
+  el('zone-anti-begin').value === '0' && el('zone-anti-end').value === '100',
+  `${el('zone-anti-begin').value}/${el('zone-anti-end').value}`,
+);
+
+// typing above the limit must not rewrite the field either
+el('zone-anti-begin').value = '95';
+el('zone-anti-begin').dispatch('input', { target: el('zone-anti-begin') });
+check(
+  'typing the anti start is not overwritten',
+  el('zone-anti-begin').value === '95',
+  el('zone-anti-begin').value,
+);
+el('zone-anti-begin').dispatch('change', { target: el('zone-anti-begin') });
+check(
+  'anti fields keep the 10% gap on change',
+  el('zone-anti-begin').value === '90' && el('zone-anti-end').value === '100',
+  `${el('zone-anti-begin').value}/${el('zone-anti-end').value}`,
+);
+
+// lowering the anti end pulls the anti start back
+el('zone-anti-end').value = '40';
+el('zone-anti-end').dispatch('change', { target: el('zone-anti-end') });
+check(
+  'lowering the anti end moves the anti start',
+  el('zone-anti-begin').value === '30',
+  `${el('zone-anti-begin').value}/${el('zone-anti-end').value}`,
+);
+
 // the loop itself must keep the pair valid on the pad data
 axis = 0.35;
 pump(1);
 check('dot still follows the axes', ls.dot.getAttribute('cx') === '35', ls.dot.getAttribute('cx'));
+
+// zones() exposes all four values and setZones writes them back
+const zonesNow = view.zones();
+check(
+  'zones() reports inner, outer and the anti pair',
+  zonesNow.inner === 30 && zonesNow.outer === 40 && zonesNow.antiBegin === 30 && zonesNow.antiEnd === 40,
+  JSON.stringify(zonesNow),
+);
+view.setZones({ inner: 5, outer: 55, antiBegin: 10, antiEnd: 80 });
+check(
+  'setZones fills all four fields',
+  el('zone-inner').value === '5' &&
+    el('zone-outer').value === '55' &&
+    el('zone-anti-begin').value === '10' &&
+    el('zone-anti-end').value === '80',
+  `${el('zone-inner').value}/${el('zone-outer').value}/${el('zone-anti-begin').value}/${el('zone-anti-end').value}`,
+);
 
 // --- motion panel -----------------------------------------------------------
 

@@ -18,7 +18,7 @@ import {
   SHIFT_PAGE,
   STICK_BLOCKS,
   TRIGGER_BLOCKS,
-  clampZonePair,
+  clampZoneValues,
   byteDiff,
   decodeProfileName,
   deadzoneLimits,
@@ -843,9 +843,14 @@ async function loadCurrent() {
   original = bytes;
   desired = bytes.slice();
   loadedPage = page;
-  // The live card edits the same two numbers, so it shows what the pad stores.
+  // The live card edits the same four numbers, so it shows what the pad stores.
   const ls = STICK_BLOCKS[0];
-  liveView?.setZones?.({ inner: bytes[ls.fields.center], outer: bytes[ls.fields.edge] });
+  liveView?.setZones?.({
+    inner: bytes[ls.fields.center],
+    outer: bytes[ls.fields.edge],
+    antiBegin: bytes[ls.fields.antiBegin],
+    antiEnd: bytes[ls.fields.antiEnd],
+  });
   renderEditor();
   updateButtons();
   statusKey('status.profileRead', { page, active: currentIndex }, 'ok');
@@ -880,9 +885,10 @@ async function applyChanges() {
 
 // --- stick zones for all profiles at once (live card) ------------------------
 //
-// The fields describe one deadzone pair; the button stores it in profiles 1..4
-// so a single gesture stops being a per-page chore. Writing also sets dead_en:
-// without the flag the stored values are dead weight in the profile.
+// The fields describe a deadzone pair and an anti-deadzone pair; the button
+// stores all four values in profiles 1..4 so a single gesture stops being a
+// per-page chore. Writing also sets dead_en: without the flag the stored values
+// are dead weight in the profile.
 
 const profileZoneBlocks = STICK_BLOCKS;
 
@@ -891,6 +897,8 @@ function patchZoneBytes(buffer, zones) {
     buffer[block.fields.enabled] = 1;
     buffer[block.fields.center] = zones.inner;
     buffer[block.fields.edge] = zones.outer;
+    buffer[block.fields.antiBegin] = zones.antiBegin;
+    buffer[block.fields.antiEnd] = zones.antiEnd;
   }
 }
 
@@ -899,9 +907,14 @@ async function writeZonesToProfiles() {
     zoneStatus('live.zoneNeedsDevice', {}, 'warn');
     return;
   }
-  const zones = clampZonePair(liveView?.zones?.() ?? { inner: 2, outer: 100 });
+  const zones = clampZoneValues(
+    liveView?.zones?.() ?? { inner: 2, outer: 100, antiBegin: 0, antiEnd: 100 },
+  );
   zoneStatus('live.zoneWriting', zones);
-  log(`zones: writing inner ${zones.inner}% / outer ${zones.outer}% to pages ${PROFILE_PAGES.join(', ')}`);
+  log(
+    `zones: writing inner ${zones.inner}% / outer ${zones.outer}% / anti ${zones.antiBegin}..${zones.antiEnd}% to pages ${PROFILE_PAGES.join(', ')}`,
+  );
+  const zoneText = (zone) => `${zone.inner}/${zone.outer} anti ${zone.antiBegin}/${zone.antiEnd}`;
   try {
     const result = await withConfig(async () => {
       let packets = 0;
@@ -909,7 +922,13 @@ async function writeZonesToProfiles() {
       const checks = [];
       for (const page of PROFILE_PAGES) {
         const back = await readStickZones(hid, page);
-        const same = [back.ls, back.rs].every((zone) => zone.inner === zones.inner && zone.outer === zones.outer);
+        const same = [back.ls, back.rs].every(
+          (zone) =>
+            zone.inner === zones.inner &&
+            zone.outer === zones.outer &&
+            zone.antiBegin === zones.antiBegin &&
+            zone.antiEnd === zones.antiEnd,
+        );
         checks.push({ page, same, back });
       }
       return { packets, checks };
@@ -917,7 +936,7 @@ async function writeZonesToProfiles() {
     const bad = result.checks.filter((item) => !item.same);
     log(
       `zones: ${result.packets} packet(s), verify ${result.checks
-        .map((item) => `${item.page}:${item.same ? 'ok' : `ls ${item.back.ls.inner}/${item.back.ls.outer} rs ${item.back.rs.inner}/${item.back.rs.outer}`}`)
+        .map((item) => `${item.page}:${item.same ? 'ok' : `ls ${zoneText(item.back.ls)} rs ${zoneText(item.back.rs)}`}`)
         .join(', ')}`,
     );
     if (bad.length) {

@@ -96,15 +96,23 @@
             </div>
             <div class="zone-bar">
               <label class="tol"
-                ><span data-i18n="field.center">внутренняя, %</span>
+                ><span data-i18n="field.center">внутренняя</span>
                 <input type="number" id="zone-inner" min="0" max="90" step="1" value="2" />
               </label>
               <label class="tol"
-                ><span data-i18n="field.edge">внешняя, %</span>
+                ><span data-i18n="field.edge">внешняя</span>
                 <input type="number" id="zone-outer" min="10" max="100" step="1" value="100" />
               </label>
+              <label class="tol"
+                ><span data-i18n="field.antiBegin">анти: начало</span>
+                <input type="number" id="zone-anti-begin" min="0" max="90" step="1" value="0" />
+              </label>
+              <label class="tol"
+                ><span data-i18n="field.antiEnd">анти: конец</span>
+                <input type="number" id="zone-anti-end" min="10" max="100" step="1" value="100" />
+              </label>
               <button id="zone-write" type="button" disabled data-i18n="live.zoneWrite">
-                Записать в профили 1–4
+                Записать
               </button>
               <p class="hint zone-hint" data-i18n="live.zoneNeedsDevice">
                 нужен WebHID: эти поля пишут мёртвые зоны в профили 1–4

@@ -52,13 +52,15 @@ export default {
   'live.offCentre': 'сбит: {value}',
   'live.bumpers': 'бамперы',
   'live.atOuter': 'дошёл до внешней зоны',
-  'live.zoneWrite': 'Записать в профили 1–4',
-  'live.zoneNeedsDevice': 'нужен WebHID: эти поля пишут мёртвые зоны в профили 1–4',
-  'live.zoneWriting': 'пишу в профили 1–4: внутренняя {inner}%, внешняя {outer}%…',
-  'live.zoneWritten': 'записано во все профили: внутренняя {inner}%, внешняя {outer}%',
+  'live.zoneWrite': 'Записать',
+  'live.zoneNeedsDevice': 'нужен WebHID: эти поля пишут мёртвые зоны и анти в профили 1–4',
+  'live.zoneWriting':
+    'пишу в профили 1–4: внутренняя {inner}%, внешняя {outer}%, анти {antiBegin}–{antiEnd}%…',
+  'live.zoneWritten':
+    'записано во все профили: внутренняя {inner}%, внешняя {outer}%, анти {antiBegin}–{antiEnd}%',
   'live.zoneMismatch': 'проверка не совпала на страницах {pages}',
   'live.rawHint':
-    'Значения читаются сырыми, без мёртвой зоны прошивки: если стик стоит, а точка не в центре или оси не подсвечиваются — центр сбит. Поля задают пару мёртвых зон для стиков и пишут её сразу во все четыре профиля.',
+    'Значения читаются сырыми, без мёртвой зоны прошивки: если стик стоит, а точка не в центре или оси не подсвечиваются — центр сбит. Поля задают пару мёртвых зон и пару анти для стиков и пишут их сразу во все четыре профиля.',
   'live.buttonTest': 'Тест кнопок',
   'live.buttonTestHint': 'Подсвечивается то, что пад реально отдаёт хосту.',
   'live.groupSticks': 'Стики',
@@ -243,10 +245,10 @@ export default {
   'block.clicky.rt': 'Clicky RT',
 
   'field.enabled': 'зона вкл',
-  'field.center': 'внутренняя, %',
-  'field.edge': 'внешняя, %',
-  'field.antiBegin': 'анти: начало, %',
-  'field.antiEnd': 'анти: конец, %',
+  'field.center': 'внутренняя',
+  'field.edge': 'внешняя',
+  'field.antiBegin': 'анти: начало',
+  'field.antiEnd': 'анти: конец',
 
   'fun.reportRate': 'Частота опроса',
   'fun.dpadDiagonalLock': 'Блокировка диагоналей крестовины',

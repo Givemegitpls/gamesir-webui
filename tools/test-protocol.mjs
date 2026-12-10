@@ -23,6 +23,7 @@ import {
   TRIGGER_BLOCKS,
   decodeProfileName,
   clampZonePair,
+  clampZoneValues,
   deadzoneLimits,
   encodeProfileName,
   isDeadzoneField,
@@ -472,8 +473,8 @@ check('zone on real data is already valid', normalizeDeadzone(page.slice(), lsBl
 // --- live card write path ----------------------------------------------------
 
 check(
-  'zone bytes are contiguous per stick',
-  STICK_BLOCKS.every((block) => block.fields.edge - block.fields.enabled === 2),
+  'zone bytes are contiguous per stick (enabled..antiEnd)',
+  STICK_BLOCKS.every((block) => block.fields.antiEnd - block.fields.enabled === 4),
   STICK_BLOCKS.map((block) => `${block.id} 0x${block.fields.enabled.toString(16)}`).join(','),
 );
 
@@ -483,6 +484,22 @@ check(
     JSON.stringify(clampZonePair({ inner: 40, outer: 42 }, 'outer')) === '{"inner":32,"outer":42}' &&
     JSON.stringify(clampZonePair({ inner: -5, outer: 500 }, 'inner')) === '{"inner":0,"outer":100}',
   JSON.stringify(clampZonePair({ inner: 95, outer: 99 }, 'inner')),
+);
+
+// the live card edits two pairs: deadzone and anti-deadzone, each with the gap
+check(
+  'clampZoneValues keeps both pairs and the gap',
+  JSON.stringify(clampZoneValues({ inner: 95, outer: 99, antiBegin: 95, antiEnd: 99 }, 'inner')) ===
+    '{"inner":90,"outer":100,"antiBegin":90,"antiEnd":100}' &&
+    JSON.stringify(clampZoneValues({ inner: 5, outer: 15, antiBegin: 40, antiEnd: 42 }, 'antiEnd')) ===
+      '{"inner":5,"outer":15,"antiBegin":32,"antiEnd":42}',
+  JSON.stringify(clampZoneValues({ inner: 95, outer: 99, antiBegin: 95, antiEnd: 99 }, 'inner')),
+);
+check(
+  'clampZoneValues defaults the anti pair to the factory 0/100',
+  JSON.stringify(clampZoneValues({ inner: 2, outer: 100 })) ===
+    '{"inner":2,"outer":100,"antiBegin":0,"antiEnd":100}',
+  JSON.stringify(clampZoneValues({ inner: 2, outer: 100 })),
 );
 
 const zoneStore = new Uint8Array(PROFILE_LEN);
@@ -502,34 +519,36 @@ const zoneHid = {
   },
 };
 
-const zonePackets = await writeStickZones(zoneHid, 2, { inner: 12, outer: 40 });
+const zonePackets = await writeStickZones(zoneHid, 2, { inner: 12, outer: 40, antiBegin: 20, antiEnd: 60 });
 check('zone write covers both sticks with one packet each', zonePackets === 2, String(zonePackets));
 check(
-  'zone frames carry dead_en, inner and outer',
+  'zone frames carry dead_en, inner, outer and the anti pair',
   zoneHid.sent.length === 2 &&
     zoneHid.sent[0][0] === CMD.writeProfile &&
     zoneHid.sent[0][1] === 2 &&
     zoneHid.sent[0][2] === 0x02 &&
     zoneHid.sent[0][3] === 0x28 &&
-    zoneHid.sent[0].slice(4).join(',') === '3,1,12,40' &&
+    zoneHid.sent[0].slice(4).join(',') === '5,1,12,40,20,60' &&
     zoneHid.sent[1][3] === 0x48 &&
-    zoneHid.sent[1].slice(4).join(',') === '3,1,12,40',
-  JSON.stringify(zoneHid.sent.map((frame) => frame.slice(0, 8))),
+    zoneHid.sent[1].slice(4).join(',') === '5,1,12,40,20,60',
+  JSON.stringify(zoneHid.sent.map((frame) => frame.slice(0, 9))),
 );
 
 const zonesBack = await readStickZones(zoneHid, 2);
 check(
-  'zone read-back parses both sticks',
+  'zone read-back parses all five bytes on both sticks',
   zonesBack.ls.enabled && zonesBack.ls.inner === 12 && zonesBack.ls.outer === 40 &&
-    zonesBack.rs.inner === 12 && zonesBack.rs.outer === 40,
+    zonesBack.ls.antiBegin === 20 && zonesBack.ls.antiEnd === 60 &&
+    zonesBack.rs.inner === 12 && zonesBack.rs.outer === 40 &&
+    zonesBack.rs.antiBegin === 20 && zonesBack.rs.antiEnd === 60,
   JSON.stringify(zonesBack),
 );
 
 zoneHid.sent.length = 0;
-await writeStickZones(zoneHid, 3, { inner: 95, outer: 99 });
+await writeStickZones(zoneHid, 3, { inner: 95, outer: 99, antiBegin: 95, antiEnd: 99 });
 check(
-  'zone write clamps the pair before sending',
-  zoneHid.sent[0].slice(4).join(',') === '3,1,90,100',
+  'zone write clamps both pairs before sending',
+  zoneHid.sent[0].slice(4).join(',') === '5,1,90,100,90,100',
   zoneHid.sent[0].slice(4).join(','),
 );
 
