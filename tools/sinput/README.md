@@ -6,7 +6,14 @@ so the NS/Bluetooth ABXY fix is kept.
 
 Status: **USB skeleton works on hardware** (10.12.2026):
 `2e8a:10c6`, 158-byte report descriptor, buttons/d-pad, sticks and triggers.
-Not done: IMU (reports zero), battery fields are fixed (80 %), Bluetooth.
+Not done: IMU (reports zero), battery fields are fixed (80 %).
+
+**Bluetooth SInput работает** (22.12.2026) на образе
+`stock-btid-ds4-bond3-state.flash.bin` (`5ec426b0…`): SInput state/features
+по BT, реальные поля из DS4-отчёта. Сборка и карта адресов —
+`docs/bt-sinput.md`, `tools/sinput/patch-bt-state.py` (`sinput_bt.c`,
+`bt33-state.s`). Хронология попыток bt1..bt32 —
+`docs/handoff-20261221-bt-sinput.md` и `docs/bt-sinput-investigation.md`.
 
 ## Build
 
@@ -103,3 +110,21 @@ proved the crash was in the code, not the descriptors.
   (0x80) is `RIGHT_PADDLE1` (`SDL_oldnames.h`). Verified over SDL:
   left → `LEFT_PADDLE1`, right → `RIGHT_PADDLE1`. Swapping the bits inverts
   that and was reverted.
+
+## BT bonding (21.12.2026)
+
+Статус: bonding-фикс и BT SInput доведены до рабочего образа
+`stock-btid-ds4-bond3-state.flash.bin` (`5ec426b0…`): SInput-идентичность
+по BT + bonding + реальные state-кадры + features reply. Подробно —
+`docs/bt-sinput.md`. Ниже — исходный bonding-патч и база `bond3`
+(`99027a0a…`, только identity/SDP + bonding, кадры ещё стоковые).
+
+Патч bonding: в `01e3f828` (обработчик IO Capability Request, событие 0x31)
+для BT-режимов кроме mode 4 уходил `auth_req = r13 = 0`; `0x1E416DE`
+`[sp] = r13` (`d4 e9 01 d0`) → `[sp] = r12` (`d4 e9 01 c0`), где
+`r12 = 4` (General Bonding). Плюс на хосте нужен `Pairable: yes`
+(`bluetoothctl pairable on`): при `Pairable: no` ядро принудительно
+сбрасывает `auth_req` в No Bonding и BlueZ отвергает HIDP
+(`Rejected connection from !bonded device`).
+
+Подробности и следующие шаги — `docs/handoff-20261221-bt-sinput.md`.

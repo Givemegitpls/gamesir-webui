@@ -20,3 +20,7 @@ c2fw/backups/
 # Vendor firmware binaries (metadata stays)
 firmware/t3xs-40.41/*.fwpkg
 firmware/t3xs-40.41/*.bin
+
+# RP2040-Zero recovery: local build output
+tools/recovery-zero/build/
+tools/recovery-zero/.ruff_cache/

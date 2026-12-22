@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="980" viewBox="0 0 1600 980">
+  <defs>
+    <style>
+      .title { font: 700 34px 'Noto Sans'; fill: #16181d; }
+      .sub { font: 400 19px 'Noto Sans'; fill: #4a505c; }
+      .block-title { font: 700 25px 'Noto Sans'; fill: #16181d; }
+      .pin { font: 500 22px 'Noto Sans Mono'; fill: #16181d; }
+      .small { font: 400 17px 'Noto Sans'; fill: #4a505c; }
+      .value { font: 700 18px 'Noto Sans'; fill: #16181d; }
+      .net { font: 700 20px 'Noto Sans Mono'; fill: #0b5d80; }
+      .warn { font: 700 20px 'Noto Sans'; fill: #b3261e; }
+      .note { font: 400 18px 'Noto Sans'; fill: #333944; }
+      .wire { stroke: #1f2937; stroke-width: 3; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+      .resistor { stroke: #1f2937; stroke-width: 3; fill: #ffffff; }
+      .netbox { fill: #e8f4f8; stroke: #0b5d80; stroke-width: 2.5; }
+      .board { fill: #ffffff; stroke: #1f2937; stroke-width: 3; }
+      .dot { fill: #1f2937; }
+    </style>
+  </defs>
+
+  <rect width="1600" height="980" fill="#f5f6f8"/>
+  <text x="70" y="62" class="title">RP2040-Zero → GameSir Cyclone 2 · USB_KEY recovery</text>
+  <text x="70" y="94" class="sub">Соединения с одинаковыми именами D+, D−, GND — это одна электрическая цепь</text>
+
+  <!-- RP2040-Zero -->
+  <rect x="70" y="145" width="470" height="610" rx="18" class="board"/>
+  <text x="96" y="190" class="block-title">Waveshare RP2040-Zero</text>
+  <text x="96" y="219" class="small">Собственный USB-C: только к ПК</text>
+  <text x="96" y="243" class="small">питание + serial 115200</text>
+
+  <!-- Pins and resistor networks -->
+  <!-- GP0 -> D+ 220 -->
+  <text x="445" y="286" text-anchor="end" class="pin">GP0</text>
+  <circle cx="470" cy="278" r="6" class="dot"/>
+  <line x1="476" y1="278" x2="630" y2="278" class="wire"/>
+  <rect x="630" y="263" width="145" height="30" rx="4" class="resistor"/>
+  <line x1="775" y1="278" x2="930" y2="278" class="wire"/>
+  <path d="M930 258 L1020 258 L1040 278 L1020 298 L930 298 Z" class="netbox"/>
+  <text x="980" y="285" text-anchor="middle" class="net">D+</text>
+  <text x="702" y="253" text-anchor="middle" class="value">220 Ω</text>
+
+  <!-- GP1 -> D- 220 -->
+  <text x="445" y="376" text-anchor="end" class="pin">GP1</text>
+  <circle cx="470" cy="368" r="6" class="dot"/>
+  <line x1="476" y1="368" x2="630" y2="368" class="wire"/>
+  <rect x="630" y="353" width="145" height="30" rx="4" class="resistor"/>
+  <line x1="775" y1="368" x2="930" y2="368" class="wire"/>
+  <path d="M930 348 L1020 348 L1040 368 L1020 388 L930 388 Z" class="netbox"/>
+  <text x="980" y="375" text-anchor="middle" class="net">D−</text>
+  <text x="702" y="343" text-anchor="middle" class="value">220 Ω</text>
+
+  <!-- GP2 -> D+ 1k pull-up -->
+  <text x="445" y="466" text-anchor="end" class="pin">GP2</text>
+  <circle cx="470" cy="458" r="6" class="dot"/>
+  <line x1="476" y1="458" x2="630" y2="458" class="wire"/>
+  <rect x="630" y="443" width="145" height="30" rx="4" class="resistor"/>
+  <line x1="775" y1="458" x2="930" y2="458" class="wire"/>
+  <path d="M930 438 L1020 438 L1040 458 L1020 478 L930 478 Z" class="netbox"/>
+  <text x="980" y="465" text-anchor="middle" class="net">D+</text>
+  <text x="702" y="433" text-anchor="middle" class="value">1 кΩ · pull-up</text>
+
+  <!-- GP3 -> D- 1k pull-up -->
+  <text x="445" y="556" text-anchor="end" class="pin">GP3</text>
+  <circle cx="470" cy="548" r="6" class="dot"/>
+  <line x1="476" y1="548" x2="630" y2="548" class="wire"/>
+  <rect x="630" y="533" width="145" height="30" rx="4" class="resistor"/>
+  <line x1="775" y1="548" x2="930" y2="548" class="wire"/>
+  <path d="M930 528 L1020 528 L1040 548 L1020 568 L930 568 Z" class="netbox"/>
+  <text x="980" y="555" text-anchor="middle" class="net">D−</text>
+  <text x="702" y="523" text-anchor="middle" class="value">1 кΩ · pull-up</text>
+
+  <!-- GND -->
+  <text x="445" y="646" text-anchor="end" class="pin">GND</text>
+  <circle cx="470" cy="638" r="6" class="dot"/>
+  <line x1="476" y1="638" x2="700" y2="638" class="wire"/>
+  <path d="M700 618 L790 618 L810 638 L790 658 L700 658 Z" class="netbox"/>
+  <text x="750" y="645" text-anchor="middle" class="net">GND</text>
+
+  <!-- Target connector -->
+  <rect x="1190" y="145" width="330" height="610" rx="18" class="board"/>
+  <text x="1216" y="190" class="block-title">USB-C к геймпаду</text>
+  <text x="1216" y="219" class="small">Один разъём, четыре провода</text>
+  <text x="1216" y="243" class="small">кабель можно разрезать</text>
+
+  <!-- target net labels and pins -->
+  <path d="M1050 202 L1140 202 L1160 222 L1140 242 L1050 242 Z" fill="#fdecea" stroke="#b3261e" stroke-width="2.5"/>
+  <text x="1095" y="229" text-anchor="middle" class="warn">VBUS</text>
+  <line x1="1160" y1="222" x2="1190" y2="222" class="wire" stroke="#b3261e"/>
+  <line x1="1170" y1="202" x2="1190" y2="242" stroke="#b3261e" stroke-width="4"/>
+  <line x1="1190" y1="202" x2="1170" y2="242" stroke="#b3261e" stroke-width="4"/>
+
+  <path d="M1050 258 L1140 258 L1160 278 L1140 298 L1050 298 Z" class="netbox"/>
+  <text x="1095" y="285" text-anchor="middle" class="net">D+</text>
+  <line x1="1160" y1="278" x2="1190" y2="278" class="wire"/>
+  <text x="1216" y="285" class="pin">D+</text>
+
+  <path d="M1050 348 L1140 348 L1160 368 L1140 388 L1050 388 Z" class="netbox"/>
+  <text x="1095" y="375" text-anchor="middle" class="net">D−</text>
+  <line x1="1160" y1="368" x2="1190" y2="368" class="wire"/>
+  <text x="1216" y="375" class="pin">D−</text>
+
+  <path d="M1050 618 L1140 618 L1160 638 L1140 658 L1050 658 Z" class="netbox"/>
+  <text x="1095" y="645" text-anchor="middle" class="net">GND</text>
+  <line x1="1160" y1="638" x2="1190" y2="638" class="wire"/>
+  <text x="1216" y="645" class="pin">GND</text>
+
+  <!-- Footer rules -->
+  <line x1="70" y1="790" x2="1520" y2="790" stroke="#c7ccd4" stroke-width="2"/>
+  <text x="70" y="830" class="note">1. GP2 и GP3 — управляемые подтяжки: прошивка включает их на время ключа и отпускает после ACK. Постоянно к 3V3 не подключать.</text>
+  <text x="70" y="861" class="note">2. GP0 и GP1 — open-drain: только LOW или INPUT. Красный VBUS кабеля геймпада изолировать, к Zero не вести.</text>
+  <text x="70" y="892" class="note">3. До подключения геймпада проверить мультиметром: D+↔GP0 ≈ 220 Ω, D+↔GP2 ≈ 1 кΩ, D−↔GP1 ≈ 220 Ω, D−↔GP3 ≈ 1 кΩ.</text>
+  <text x="70" y="923" class="note">4. После сообщения DONE отсоединить геймпад от этой схемы и подключить обычным USB-кабелем к ПК. Ожидается 4c4a:2342.</text>
+</svg>
