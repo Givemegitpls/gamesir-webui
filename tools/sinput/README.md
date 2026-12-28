@@ -6,7 +6,8 @@ so the NS/Bluetooth ABXY fix is kept.
 
 Status: **USB skeleton works on hardware** (10.12.2026):
 `2e8a:10c6`, 158-byte report descriptor, buttons/d-pad, sticks and triggers.
-Not done: IMU (reports zero), battery fields are fixed (80 %).
+IMU (timestamp + accel + gyro) added 28.12.2026, **not flashed yet**;
+battery fields are fixed (80 %).
 
 **Bluetooth SInput работает** (22.12.2026) на образе
 `stock-btid-ds4-bond3-state.flash.bin` (`5ec426b0…`): SInput state/features
@@ -69,8 +70,12 @@ sudo packaging/setup-udev.sh
 | report length | `0x1E59D20[0]` | `158` |
 | report-builder case 0 | `0x1E4EC7C` | `call stub` (stock copy tail stays) |
 | host-OUT case 0 | `0x1E3368A` / `0x1E3368E` | `call out` + `goto return` |
-| code | `0x1E71AD8…` | stub, converter (`0x1E71AE8`), OUT handler (`0x1E7205C`) |
+| code | `0x1E71AD8…` | stub, converter (`0x1E71AE8`, 568 B), IMU helper (`0x1E71D30`, 112 B), OUT handler (`0x1E7205C`) |
 | descriptors | `0x1E71A38` | SInput report descriptor |
+
+Stock has a zero cave at `0x1E71A38..0x1E72092` (free for the SInput code;
+`0x1E71DB2..0x1E71DEB` holds 57 stock data bytes — the IMU helper must stay
+below `0x1E71DB2`).
 
 The stock builder dispatcher (`0x1E4EC3A`) selects per `DAT_0000EBA3`;
 mode 0 is DS4. The converter reads the stock 64-byte DS4 report at `0xFCAC`,
@@ -97,10 +102,26 @@ proved the crash was in the code, not the descriptors.
   next IN report (SDL drops the device without it).
 - `03 01` type-2 haptics map to the stock rumble variables (`0xEBA0+95/96`).
 
+## IMU (28.12.2026)
+
+- USB state offsets 19..34 are odd: write them byte-wise (`put16`/`put32`
+  in `sinput.c`); an unaligned `*(volatile u16*)` store there hangs USB-SI.
+- State offsets 19..34: u32 IMU timestamp (µs) from the stock ms clock
+  (`jiffies_msec`, RAM `0x84B2`) ×1000, then accel X Y Z and gyro X Y Z
+  (int16). Raw sensor units already match features (4 g = 8192 LSB/g,
+  2048 dps = 16 LSB/dps); no rescaling.
+- Source: stock IMU sample buffer RAM `0xEBA0+436..446` (six s16 in stock
+  order AX, AZ, AY, GX, GZ, GY — read from the QMI8658 by the stock task).
+- Frame: SInput = (−AY, −AX, +AZ) for accel, (−GY, −GX, +GZ) for gyro, as
+  `../c2-open-firmware` (`boards/c2/gamepad_c2.c`); SDL maps it to its own
+  (−X, Z, −Y), which matches the stock DS4 frame.
+- Gyro bias: raw values (no stock calibration offset subtracted) — expect a
+  few °/s drift; c2-open's bias learning is not ported yet.
+- BT payload: report id 1 = 34 data bytes, ACL dlen 40, L2CAP 36, trampoline
+  len 44 (`sinput_bt.c`; descriptor in `patch-bt-sdp.py`).
+
 ## Still missing
 
-- IMU: features advertise accel/gyro, but the state report carries zeros.
-  Source available: the stock IMU ring at `0xEDF0` (3 × 6 int16).
 - Battery: plug/percent fixed (4, 80 %). Stock source: `0xEBDD`.
 - Bluetooth SInput identity/SDP (the USB descriptor tables have a second set
   at `+0x20`, likely BT).

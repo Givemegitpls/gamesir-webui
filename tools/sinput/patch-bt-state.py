@@ -8,6 +8,9 @@ Layout:
   .bthook2 0x1E404C2  goto feat (report-id 3 branch)
   .btfeat  0x1E43F3A  features reply (overwrites unused DS4-BT encoder)
   .btstate 0x1E72B22  C state converter (above boot-RAM copy ..0x1E72B20)
+  .btimu   0x1E71D30  IMU block (timestamp + accel/gyro) in the stock
+                      zero gap after the USB SInput converter
+  .conv    0x1E71AE8  USB SInput state converter, rebuilt from sinput.c
 Also nops 0x1E481B0 (the only call of the overwritten DS4-BT encoder).
 """
 from __future__ import annotations
@@ -30,6 +33,10 @@ HOOK2, HOOK2_ORIG = 0x1E404C2, bytes.fromhex("40f01c01")
 GUARD, GUARD_ORIG = 0x1E481B0, bytes.fromhex("bfeac3de")
 FEAT, FEAT_ORIG = 0x1E43F3A, bytes.fromhex("7704bfea")
 STATE = 0x1E72B22
+# Stock zero gap 0x1E71C8E..0x1E71DB2 after the USB SInput converter (stock
+# code/data there is all zero; no pointers into it in the stock image).
+CAVE, CAVE_END = 0x1E71D30, 0x1E71DB2
+CONV, CONV_ORIG = 0x1E71AE8, bytes.fromhex("7804c1ff48ee0000")
 
 
 def sha(p: pathlib.Path) -> str:
@@ -53,8 +60,13 @@ def main() -> None:
             f"  . = {HOOK2:#x}; .bthook2 : {{ *(.bthook2) }}\n"
             f"  . = {FEAT:#x}; .btfeat : {{ *(.btfeat) }}\n"
             f"  . = {STATE:#x}; .btstate : {{ *(.btstate) }}\n"
+            f"  . = {CAVE:#x}; .btimu : {{ *(.btimu) }}\n"
             "}\n"
         )
+        subprocess.run([str(TC / "common/bin/clang"), "--target=pi32v2", "-mcpu=r3", "-Oz",
+                        "-ffreestanding", "-fno-builtin", "-fno-stack-protector",
+                        "-ffunction-sections", "-c", str(REPO / "tools/sinput/sinput.c"),
+                        "-o", str(tmp / "usb.o")], check=True)
         subprocess.run([str(TC / "common/bin/clang"), "--target=pi32v2", "-mcpu=r3", "-Oz",
                         "-ffreestanding", "-fno-builtin", "-fno-stack-protector",
                         "-ffunction-sections", "-c", str(REPO / "tools/sinput/sinput_bt.c"),
@@ -64,9 +76,10 @@ def main() -> None:
                        check=True)
         elf = tmp / "bt.elf"
         subprocess.run([str(TC / "pi32v2/bin/ld"), "-T", str(ld_script),
-                        str(tmp / "state.o"), str(tmp / "feat.o"), "-o", str(elf)], check=True)
+                        str(tmp / "state.o"), str(tmp / "feat.o"), str(tmp / "usb.o"),
+                        "-o", str(elf)], check=True)
         blobs = {}
-        for sec in ("bthook", "bthook2", "btfeat", "btstate"):
+        for sec in ("bthook", "bthook2", "btfeat", "btstate", "btimu", "conv"):
             p = tmp / f"{sec}.bin"
             subprocess.run([str(TC / "common/bin/objcopy"), "-O", "binary", "-j", f".{sec}",
                             str(elf), str(p)], check=True)
@@ -92,6 +105,14 @@ def main() -> None:
         if bytes(app[off(FEAT):off(FEAT) + len(FEAT_ORIG)]) != FEAT_ORIG:
             sys.exit(f"{FEAT:#x}: unexpected bytes for feat")
         app[off(FEAT):off(FEAT) + len(blobs["btfeat"])] = blobs["btfeat"]
+        if bytes(app[off(CONV):off(CONV) + len(CONV_ORIG)]) != CONV_ORIG:
+            sys.exit(f"{CONV:#x}: unexpected bytes for USB converter")
+        if CONV + len(blobs["conv"]) > CAVE:
+            sys.exit(f"USB converter {len(blobs['conv'])} B runs into the IMU cave at {CAVE:#x}")
+        app[off(CONV):off(CONV) + len(blobs["conv"])] = blobs["conv"]
+        if CAVE + len(blobs["btimu"]) > CAVE_END:
+            sys.exit(f"IMU cave {len(blobs['btimu'])} B runs past {CAVE_END:#x}")
+        app[off(CAVE):off(CAVE) + len(blobs["btimu"])] = blobs["btimu"]
         need = off(STATE) + len(blobs["btstate"])
         if len(app) < need:
             app.extend(b"\xff" * (need - len(app)))
@@ -103,6 +124,8 @@ def main() -> None:
         print(f"  hook2  {HOOK2:#010x} {blobs['bthook2'].hex()}")
         print(f"  feat   {FEAT:#010x} {len(blobs['btfeat'])} B")
         print(f"  state  {STATE:#010x} {len(blobs['btstate'])} B (app {len(app)} B)")
+        print(f"  imu    {CAVE:#010x} {len(blobs['btimu'])} B")
+        print(f"  conv   {CONV:#010x} {len(blobs['conv'])} B (ends {CONV + len(blobs['conv']):#x})")
         py = str(FW / ".jlpy/bin/python")
         subprocess.run([py, str(FW / "mkufw.py"), "build", str(base), str(app_bin),
                         str(out), "--resize"], check=True)

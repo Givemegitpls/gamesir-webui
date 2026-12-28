@@ -20,11 +20,41 @@
 
 typedef unsigned char u8;
 typedef unsigned short u16;
+typedef unsigned int u32;
+typedef signed short s16;
 
 #define BASE 0xEBA0
 #define OUTBUF_PTR (*(u8 **)(BASE + 692)) /* [0xEBA0+0x2B4] */
 #define IN_DMA (*(u8 **)(BASE + 680))     /* [0xEBA0+0x2A8] */
 #define DS4_REPORT ((volatile u8 *)0xFCAC)
+/* Stock IMU sample buffer (same task, every mode): RAM 0xEBA0+436..446,
+   six s16 in stock order AX, AZ, AY, GX, GZ, GY (raw QMI8658 frame:
+   8192 LSB/g, 16 LSB/(deg/s)). */
+#define IMU ((volatile s16 *)0xED54)
+/* Stock system millisecond clock (RAM code, jiffies_msec). */
+#define MS() (((u32 (*)(void))0x84B2)())
+
+/* Saturating negation, as c2-open's gp_neg. */
+static __attribute__((always_inline)) inline s16 neg(s16 v)
+{
+    return v == (s16)0x8000 ? (s16)0x7fff : (s16)-v;
+}
+
+/* The state buffer offsets 19..34 are odd: byte stores only (pi32v2 has no
+   unaligned 16/32-bit stores here; BT's buffer is even and can use halfwords). */
+static __attribute__((always_inline)) inline void put16(u8 *o, int k, s16 v)
+{
+    o[k] = (u8)v;
+    o[k + 1] = (u8)((u16)v >> 8);
+}
+
+static __attribute__((always_inline)) inline void put32(u8 *o, int k, u32 v)
+{
+    o[k] = (u8)v;
+    o[k + 1] = (u8)(v >> 8);
+    o[k + 2] = (u8)(v >> 16);
+    o[k + 3] = (u8)(v >> 24);
+}
 
 static __attribute__((always_inline)) inline void zero(u8 *p, int n)
 {
@@ -115,6 +145,19 @@ __attribute__((section(".conv"))) u8 *sinput_build(void)
     int rt = (int)DS4_REPORT[9] * 257 - 32768;
     o[15] = (u8)lt; o[16] = (u8)(lt >> 8);
     o[17] = (u8)rt; o[18] = (u8)(rt >> 8);
+
+    /* IMU block (state offsets 19..34): u32 timestamp (us), then accel
+       X Y Z and gyro X Y Z. c2-open's frame: SInput = (-sensor Y,
+       -sensor X, sensor Z) for both; SDL maps it to its own (-X, Z, -Y). */
+    put32(o, 19, MS() * 1000u);
+    s16 ax = IMU[0], az = IMU[1], ay = IMU[2];
+    s16 gx = IMU[3], gz = IMU[4], gy = IMU[5];
+    put16(o, 23, neg(ay));
+    put16(o, 25, neg(ax));
+    put16(o, 27, az);
+    put16(o, 29, neg(gy));
+    put16(o, 31, neg(gx));
+    put16(o, 33, gz);
     return o;
 }
 
