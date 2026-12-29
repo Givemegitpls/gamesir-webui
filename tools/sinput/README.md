@@ -70,12 +70,13 @@ sudo packaging/setup-udev.sh
 | report length | `0x1E59D20[0]` | `158` |
 | report-builder case 0 | `0x1E4EC7C` | `call stub` (stock copy tail stays) |
 | host-OUT case 0 | `0x1E3368A` / `0x1E3368E` | `call out` + `goto return` |
-| code | `0x1E71AD8…` | stub, converter (`0x1E71AE8`, 568 B), IMU helper (`0x1E71D30`, 112 B), OUT handler (`0x1E7205C`) |
+| code | `0x1E71AD8…` | stub, converter (`0x1E71AE8`, 568 B), helpers (`0x1E71DF0` 170 B + `0x1E71EB0` 134 B), OUT handler (`0x1E7205C`) |
 | descriptors | `0x1E71A38` | SInput report descriptor |
 
 Stock has a zero cave at `0x1E71A38..0x1E72092` (free for the SInput code;
-`0x1E71DB2..0x1E71DEB` holds 57 stock data bytes — the IMU helper must stay
-below `0x1E71DB2`).
+`0x1E71DB2..0x1E71DEB` holds 57 stock data bytes — keep helpers out of that).
+BT helpers: `.btimu` `0x1E71DF0` (170 B, sticks/triggers + IMU), `.btfeat2`
+`0x1E71EB0` (134 B, unasked features reply).
 
 The stock builder dispatcher (`0x1E4EC3A`) selects per `DAT_0000EBA3`;
 mode 0 is DS4. The converter reads the stock 64-byte DS4 report at `0xFCAC`,
@@ -119,6 +120,10 @@ proved the crash was in the code, not the descriptors.
   few °/s drift; c2-open's bias learning is not ported yet.
 - BT payload: report id 1 = 34 data bytes, ACL dlen 40, L2CAP 36, trampoline
   len 44 (`sinput_bt.c`; descriptor in `patch-bt-sdp.py`).
+- Unasked features reply: every ~40–50 ms (`((jiffies_msec >> 2) & 3) == 0`)
+  one state frame is replaced by the features reply (`bt_feat_send`), as
+  c2-open does. Needed because SDL's `RetrieveSDLFeatures` only waits ~100 ms
+  over BT; missing it drops to generic HID (no gyro, no paddles).
 
 ## Still missing
 

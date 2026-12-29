@@ -8,8 +8,11 @@ Layout:
   .bthook2 0x1E404C2  goto feat (report-id 3 branch)
   .btfeat  0x1E43F3A  features reply (overwrites unused DS4-BT encoder)
   .btstate 0x1E72B22  C state converter (above boot-RAM copy ..0x1E72B20)
-  .btimu   0x1E71D30  IMU block (timestamp + accel/gyro) in the stock
-                      zero gap after the USB SInput converter
+  .btimu   0x1E71DF0  sticks/triggers + IMU block (timestamp/accel/gyro)
+  .btfeat2 0x1E71EB0  callable features reply (periodic unasked reply)
+both in the stock zero gap after the USB SInput converter (0x1E71DEB..
+0x1E72020 is zero in stock, no pointers into it; below 0x1E71DB2..0x1E71DEB
+stock data lives)
   .conv    0x1E71AE8  USB SInput state converter, rebuilt from sinput.c
 Also nops 0x1E481B0 (the only call of the overwritten DS4-BT encoder).
 """
@@ -33,9 +36,11 @@ HOOK2, HOOK2_ORIG = 0x1E404C2, bytes.fromhex("40f01c01")
 GUARD, GUARD_ORIG = 0x1E481B0, bytes.fromhex("bfeac3de")
 FEAT, FEAT_ORIG = 0x1E43F3A, bytes.fromhex("7704bfea")
 STATE = 0x1E72B22
-# Stock zero gap 0x1E71C8E..0x1E71DB2 after the USB SInput converter (stock
-# code/data there is all zero; no pointers into it in the stock image).
-CAVE, CAVE_END = 0x1E71D30, 0x1E71DB2
+# Stock zero gap 0x1E71C8E..0x1E71DB2 after the USB SInput converter, and
+# 0x1E71DEB..0x1E72020 (stock data sits at 0x1E71DB2..0x1E71DEB; the zero
+# bytes have no pointers into them in the stock image).
+CAVE, CAVE_END = 0x1E71DF0, 0x1E72020
+FEAT2 = 0x1E71EB0
 CONV, CONV_ORIG = 0x1E71AE8, bytes.fromhex("7804c1ff48ee0000")
 
 
@@ -61,6 +66,7 @@ def main() -> None:
             f"  . = {FEAT:#x}; .btfeat : {{ *(.btfeat) }}\n"
             f"  . = {STATE:#x}; .btstate : {{ *(.btstate) }}\n"
             f"  . = {CAVE:#x}; .btimu : {{ *(.btimu) }}\n"
+            f"  . = {FEAT2:#x}; .btfeat2 : {{ *(.btfeat2) }}\n"
             "}\n"
         )
         subprocess.run([str(TC / "common/bin/clang"), "--target=pi32v2", "-mcpu=r3", "-Oz",
@@ -79,7 +85,7 @@ def main() -> None:
                         str(tmp / "state.o"), str(tmp / "feat.o"), str(tmp / "usb.o"),
                         "-o", str(elf)], check=True)
         blobs = {}
-        for sec in ("bthook", "bthook2", "btfeat", "btstate", "btimu", "conv"):
+        for sec in ("bthook", "bthook2", "btfeat", "btstate", "btimu", "btfeat2", "conv"):
             p = tmp / f"{sec}.bin"
             subprocess.run([str(TC / "common/bin/objcopy"), "-O", "binary", "-j", f".{sec}",
                             str(elf), str(p)], check=True)
@@ -110,9 +116,10 @@ def main() -> None:
         if CONV + len(blobs["conv"]) > CAVE:
             sys.exit(f"USB converter {len(blobs['conv'])} B runs into the IMU cave at {CAVE:#x}")
         app[off(CONV):off(CONV) + len(blobs["conv"])] = blobs["conv"]
-        if CAVE + len(blobs["btimu"]) > CAVE_END:
-            sys.exit(f"IMU cave {len(blobs['btimu'])} B runs past {CAVE_END:#x}")
+        if CAVE + len(blobs["btimu"]) > FEAT2 or FEAT2 + len(blobs["btfeat2"]) > CAVE_END:
+            sys.exit(f"cave blobs run past {CAVE_END:#x}")
         app[off(CAVE):off(CAVE) + len(blobs["btimu"])] = blobs["btimu"]
+        app[off(FEAT2):off(FEAT2) + len(blobs["btfeat2"])] = blobs["btfeat2"]
         need = off(STATE) + len(blobs["btstate"])
         if len(app) < need:
             app.extend(b"\xff" * (need - len(app)))
@@ -125,6 +132,7 @@ def main() -> None:
         print(f"  feat   {FEAT:#010x} {len(blobs['btfeat'])} B")
         print(f"  state  {STATE:#010x} {len(blobs['btstate'])} B (app {len(app)} B)")
         print(f"  imu    {CAVE:#010x} {len(blobs['btimu'])} B")
+        print(f"  feat2  {FEAT2:#010x} {len(blobs['btfeat2'])} B")
         print(f"  conv   {CONV:#010x} {len(blobs['conv'])} B (ends {CONV + len(blobs['conv']):#x})")
         py = str(FW / ".jlpy/bin/python")
         subprocess.run([py, str(FW / "mkufw.py"), "build", str(base), str(app_bin),

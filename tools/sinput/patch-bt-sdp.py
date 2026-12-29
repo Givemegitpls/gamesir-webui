@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Shrink the BT SDP responses of the Cyclone 2 SI firmware to fit the default MTU.
 
-Base: c2fw/backups/stock-btid-ds4-bond3-state-imu.flash.bin (sha 2ada7933...).
+Base: c2fw/backups/stock-btid-ds4-bond3-state-imu.flash.bin (sha eda4a4ec...).
 
 Why: BlueZ only raises the SDP L2CAP MTU (SDP_LARGE_MTU, 1013) for devices it
 knows as a DS4 (vid 0x054c, pid 0x05c4, src/device.c:get_sdp_flags). With the
@@ -57,7 +57,7 @@ APP_BASE = 0x1E00120
 BASE_DEFAULT = REPO / "c2fw/backups/stock-btid-ds4-bond3-state-imu.flash.bin"
 OUT_DEFAULT = REPO / "c2fw/backups/stock-btid-ds4-bond3-state-sdp-imu.flash.bin"
 APP_OUT_DEFAULT = REPO / "c2fw/backups/app-btid-ds4-bond3-state-sdp-imu.bin"
-BASE_SHA = "2ada79338e5d35c5bea43ff90ee91b329dca115f724b40b83cca33593fe801bc"
+BASE_SHA = "eda4a4ecfd0c98bf774e12a9b0d08b393daa5c580a014d25123f71d9241b147c"
 
 TEMPLATE = 0x1E63F38          # 805-byte ACL+L2CAP+SDP frame template
 TEMPLATE_LEN = 805

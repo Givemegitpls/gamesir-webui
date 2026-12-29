@@ -3,7 +3,7 @@
 Статус (22.12.2026): **работает на железе**.
 Образ: `c2fw/backups/stock-btid-ds4-bond3-state.flash.bin` (`5ec426b0…`).
 IMU (timestamp + accel + gyro) добавлен 28.12.2026: образ
-`c2fw/backups/stock-btid-ds4-bond3-state-sdp-imu.flash.bin` (`e78e7ebc…`),
+`c2fw/backups/stock-btid-ds4-bond3-state-sdp-imu.flash.bin` (`cc187400…`),
 **не прошит** — см. раздел «IMU в SInput» ниже.
 База: `stock-btid-ds4-bond3.flash.bin` (`99027a0a…`, SInput identity/SDP +
 bonding fix).
@@ -31,10 +31,11 @@ python3 tools/sinput/patch-bt-sdp.py
 ```
 
 `patch-bt-state.py` теперь также пересобирает USB-конвертер
-(`tools/sinput/sinput.c`, 568 Б в `0x1E71AE8`) и кладёт IMU-хелпер в
-свободную нулевую щель после него (`0x1E71D30`, 112 Б, до `0x1E71DB2`).
+(`tools/sinput/sinput.c`, 568 Б в `0x1E71AE8`) и кладёт хелперы в
+свободную нулевую щель (`0x1E71DF0` — `.btimu` 170 Б, `0x1E71EB0` —
+`.btfeat2` 134 Б; стоковые данные `0x1E71DB2..0x1E71DEB` не тронуты).
 `patch-bt-sdp.py` ждёт базу `stock-btid-ds4-bond3-state-imu.flash.bin`
-(sha `2ada7933…`).
+(sha `eda4a4ec…`).
 
 Исходники:
 
@@ -392,8 +393,9 @@ device-initiated sniff, c2-open его отключает `SNIFF_ENABLE 0`; в �
   XYZ, 29..34 — gyro XYZ; USB-дескриптор уже объявлял эти поля.
 - BT `sinput_bt.c`: HIDP-payload 36 Б (report id 1 + 34 data-байта),
   ACL dlen 40, L2CAP 36, трамплин len 44; `.btstate` 264 Б (лимит 272).
-  IMU-блок вынесен в отдельный хелпер `bt_imu` (`0x1E71D30`, 112 Б) —
-  `.btstate` над boot-RAM не влезает.
+  стики/курки/IMU вынесены в хелпер `bt_imu` (`0x1E71DF0`, 170 Б) —
+  `.btstate` 232 Б (лимит 272); в `.btstate` остались кнопки и периодический
+  незапрошенный features-ответ `bt_feat_send` (`0x1E71EB0`, 134 Б).
 - `patch-bt-sdp.py`: `BT_DESC` 146 Б (было 126): после 6 осей добавлены
   4 Б timestamp (const) и 6 осей IMU (usages 0x40..0x45); шаблон SDP
   505 Б, PDU 497 Б (лимит 672), блоб B 405 Б.
@@ -418,6 +420,18 @@ Steam/testcontroller; (3) bias не вычтен — возможен дрейф
 невыровненные записи, и USB-SI «умирает» (нет энумерации). В `sinput.c`
 для этих полей используются побайтовые `put16`/`put32`; в BT буфер
 (`0x1214A`) чётный и там халфворды можно.
+
+Ловушка SDL по BT: `RetrieveSDLFeatures` пишет `03 02` и ждёт ответ `02 02`
+~100 мс; 40-байтные state-кадры и 25-мс окна линка делают ответ
+10–75 мс и изредка он теряется — тогда SDL/Steam отваливаются в generic
+HID (нет гироскопа и лепестков; в `controller.txt` маппинг без
+`*,face:abxy`/`paddle1/2` и без «Controller using HIDAPI driver»). Лечение
+как в c2-open: pad сам шлёт незапрошенный features-ответ примерно каждые
+40–50 мс (условие `((ms >> 2) & 3) == 0`, заменяет один state-кадр;
+условие по `ms & 3` почти не срабатывало — у клока выпадают только
+остатки 1..3). Проверено: 25 ответов/с, state ~66 Гц, SDL 30/30. При
+смене `BT_DESC` нужно `bluetoothctl remove` + re-pair, иначе BlueZ
+держит старый дескриптор (18-байтный state).
 
 Проверено на железе (28.12): USB-SInput `2e8a:10c6` даёт кадры id 1,
 state offset 19..34 живые (ts +1000 µs/кадр, accel ~1 g, gyro ~0);

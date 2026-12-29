@@ -1767,9 +1767,27 @@ BlueZ создаёт объект устройства лишь после `scan
   pi32v2: USB-SI перестаёт энумериться (буфер состояния USB — o[19..34]
   нечётные). Писать побайтово; в BT long-буфере (0x1214A) адреса чётные.
 - Проверено: BT-гироскоп в Steam работает, образ `59f22907…`.
-- Итоговый образ USB+BT: `…-state-sdp-imu.flash.bin` (`e78e7ebc…`), база
-  `…-state-imu.flash.bin` (`2ada7933…`); `.btimu` сдвинут на `0x1E71D30`
-  (USB .conv 568 Б до `0x1E71D20`). USB `2e8a:10c6` отдаёт IMU (ts шаг
-  1 мс, accel ~1 g, gyro ~0).
+- Промежуточная сборка USB+BT (`e78e7ebc…`, база `2ada7933…`): USB
+  `2e8a:10c6` отдаёт IMU (ts шаг 1 мс, accel ~1 g, gyro ~0). Финал — ниже.
 - Сборка USB-SI в режиме DS4 на паде остаётся после перезагрузки (mode
   latch) — пад сразу энумерится как 2e8a:10c6 на кабеле.
+
+### 29.12: BT IMU в Steam: почему пропадали гиро и лепестки
+
+- Симптом в Steam: маппинг `2e8a/10c6` без `*,face:abxy` и без
+  `paddle1/2`, в `~/.steam/steam/logs/controller.txt` нет строки
+  «Controller using HIDAPI driver» = SDL отвалился в generic HID.
+  Причина: SDL `RetrieveSDLFeatures` (`03 02` -> ждёт `02 02` ~100 мс);
+  с 40-байтными state-кадрами ответ приходит 10–75 мс и иногда теряется.
+- Лечение (как в c2-open): незапрошенный features-ответ каждые ~40–50 мс,
+  заменяет state-кадр: условие `((jiffies_msec() >> 2) & 3) == 0`.
+  ВНИМАНИЕ: остаток `ms & 3` у клока почти не бывает 0 (только 1..3) —
+  условие `(ms & 3) == 0` почти не срабатывает.
+- Финал: образ `stock-btid-ds4-bond3-state-sdp-imu.flash.bin` (`cc187400…`),
+  база `…-state-imu.flash.bin` (`eda4a4ec…`). `.btstate` 232 Б (кнопки +
+  вызовы), `.btimu` `0x1E71DF0` 170 Б (стики/курки/ts/IMU),
+  `.btfeat2` `0x1E71EB0` 134 Б (features reply); стоковые данные
+  `0x1E71DB2..0x1E71DEB` не трогать. Замер: 25 features/с, state ~66 Гц.
+- После смены `BT_DESC`/прошивки: bond в паде стирается; на хосте
+  `bluetoothctl remove <mac>`, пад в pairing mode, `pair` + `trust` +
+  `connect`. Проверено: Steam подхватывает HIDAPI-маппинг с лепестками.
