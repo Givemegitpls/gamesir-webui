@@ -1,5 +1,8 @@
 # Handoff: SInput по Bluetooth на стоковой V3.52 (12.12.2026)
 
+> Исторический документ (передача 12.12.2026). Итог: SInput по BT работает, см. [`bt-sinput.md`](bt-sinput.md) и [`steam-input.md`](steam-input.md).
+> Исторический документ. Актуальные инструкции: [`build-firmware.md`](build-firmware.md), [`stock-bt-abxy-patch.md`](stock-bt-abxy-patch.md), [`steam-input.md`](steam-input.md), [`bt-sinput.md`](bt-sinput.md). Индекс — [`README.md`](README.md).
+
 Для следующей сессии. Здесь всё, что сделано, что выяснено, чего нельзя
 делать, и в каком состоянии пад.
 

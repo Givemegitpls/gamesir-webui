@@ -1,51 +1,65 @@
 # SInput по Bluetooth на стоковой прошивке Cyclone 2 V3.52
 
-Статус (22.12.2026): **работает на железе**.
-Образ: `c2fw/backups/stock-btid-ds4-bond3-state.flash.bin` (`5ec426b0…`).
-IMU (timestamp + accel + gyro) добавлен 28.12.2026: образ
-`c2fw/backups/stock-btid-ds4-bond3-state-sdp-imu.flash.bin` (`cc187400…`),
-**не прошит** — см. раздел «IMU в SInput» ниже.
-База: `stock-btid-ds4-bond3.flash.bin` (`99027a0a…`, SInput identity/SDP +
-bonding fix).
+> **Справочник по внутренностям**, не пользовательская инструкция.
+> Инструкция: [`steam-input.md`](steam-input.md). Сборка одной командой:
+> [`build-firmware.md`](build-firmware.md). Документ хронологический —
+> статус в шапке актуален на 29.12.2026, а разделы ниже хранят историю
+> решений (в том числе отменённых: например, 69-байтные кадры и кап 80 Гц).
 
-Что работает:
+Статус (29.12.2026): **работает на железе**, прошит и проверен в Steam.
+Итоговый образ: `stock-btid-ds4-bond3-state-sdp-imu.flash.bin`
+(`cc187400…`): SInput по BT + компактный кадр + IMU + незапрошенный
+features-ответ + SDP/EIR в дефолтный MTU. Воспроизводится
+`tools/build-sinput-bt.sh` побайтово из стока V3.52.
+
+Что работает в итоговом образе:
 
 - BT HIDP поднимается как `0005:2E8A:10C6`, hidraw-узел создаётся;
-- state report id 1, HIDP payload 65 Б (`Channel: 65 len 65`, ACL dlen 69):
-  `A1 01 04 50` + кнопки/d-pad/L3-R3/LB-RB/Start-Back/Guide/Capture,
-  лепестки, стики int16, триггеры int16 (нейтраль триггеров `00 80`);
+- state report id 1: HIDP payload 36 Б (report id + плаг/заряд 2 Б + 4 Б
+  кнопок + 6 осей int16 + timestamp u32 + 6 осей IMU), ACL dlen 40;
+  нейтраль триггеров `00 80`;
 - features reply report id 2 на host-OUT `a2 03 02`:
-  `A1 02 02 01 00 ff 02 03 20 b8 0b 04 00 00 08 ff cf 0f 00` + нули;
+  `A1 02 02 01 00 ff 02 03 20 b8 0b 04 00 00 08 ff cf 0f 00` + нули,
+  плюс незапрошенный features-ответ каждые ~40–50 мс (заменяет один
+  state-кадр): `((jiffies_msec >> 2) & 3) == 0`;
+- SDP-ответы ужаты под дефолтный MTU 672 Б, EIR Device ID переведён на
+  `2e8a:10c6`; bonding-фикс (`auth_req = 4`) в паде и `pairable on` на хосте;
 - стоковая ветка report id 3 пропускается (не вибрирует на LED-командах).
 
-Не сделано: IMU/гироскоп (нули), SInput-команды LED/румble `03 03`/`03 04`/
-`03 01` игнорируются, host-OUT haptics не мапятся.
+Не сделано: SInput-команды LED/румбл `03 03`/`03 04`/`03 01` по BT
+игнорируются, батарея фиксированная, bias гироскопа не вычтен, 250+ Гц
+не поднято (см. разделы ниже).
 
 ## Сборка
 
+Одна команда из стока (`tools/build-sinput-bt.sh`), подробности в
+[`build-firmware.md`](build-firmware.md). Шаги конвейера по отдельности
+(каждый скрипт печатает свои артефакты в `c2fw/backups/`):
+
 ```
-python3 tools/sinput/patch-bt-state.py \
-    c2fw/backups/stock-btid-ds4-bond3.flash.bin \
-    c2fw/backups/stock-btid-ds4-bond3-state-imu.flash.bin
-python3 tools/sinput/patch-bt-sdp.py
+tools/build-bt-ns-v2.sh            # сток -> NS ABXY v2 (2a168f52…)
+tools/build-sinput-skeleton.sh     # + USB SInput скелет (BASE_FLASH=…)
+python3 tools/sinput/patch-bt-identity.py --ds4   # BT-идентичность (режим 5)
+python3 tools/sinput/patch-bt-bonding.py          # bonding: 0x1E416DE d0 -> c0
+python3 tools/sinput/patch-bt-state.py            # state/features/IMU (база -> eda4a4ec…)
+python3 tools/sinput/patch-bt-sdp.py              # SDP/EIR (eda4a4ec… -> cc187400…)
 ```
 
-`patch-bt-state.py` теперь также пересобирает USB-конвертер
-(`tools/sinput/sinput.c`, 568 Б в `0x1E71AE8`) и кладёт хелперы в
-свободную нулевую щель (`0x1E71DF0` — `.btimu` 170 Б, `0x1E71EB0` —
-`.btfeat2` 134 Б; стоковые данные `0x1E71DB2..0x1E71DEB` не тронуты).
-`patch-bt-sdp.py` ждёт базу `stock-btid-ds4-bond3-state-imu.flash.bin`
-(sha `eda4a4ec…`).
+Скрипты проверяют базу структурно (SInput-дескриптор, байты bonding,
+оригинальные байты в точках хуков), а не одним sha256: USB-скелет
+пересобирается из `sinput.c`, его байты меняются вместе с исходником,
+поэтому промежуточные образы после правок `sinput.c` имеют другие sha.
+Выход `patch-bt-state.py` при этом стабилен (`eda4a4ec…`): он заново
+пересобирает USB-конвертер и всю BT-часть, а `patch-bt-sdp.py` ждёт
+именно `eda4a4ec…`.
 
 Исходники:
 
-- `tools/sinput/sinput_bt.c` — конвертер состояния (C, 256 Б);
-- `tools/sinput/bt33-state.s` — хуки + features reply (ASM, 140 Б);
-- `tools/sinput/patch-bt-state.py` — сборка/патч/mkufw verify.
-
-Скрипт проверяет SHA базы, оригинальные байты в точках хуков, собирает ELF с
-линкер-скриптом под фиксированные адреса, патчит `app.bin`, собирает ufw с
-`--resize` и делает `mkufw.py verify`.
+- `tools/sinput/sinput_bt.c` — конвертер состояния (C);
+- `tools/sinput/bt33-state.s` — хуки, features и незапрошенный features-ответ (ASM);
+- `tools/sinput/sinput.c` — USB-конвертер (пересобирается вместе с BT-частью);
+- `tools/sinput/patch-bt-state.py`, `patch-bt-sdp.py`, `patch-bt-identity.py`,
+  `patch-bt-bonding.py` — патчи и `mkufw.py verify`.
 
 ## Карта кода
 

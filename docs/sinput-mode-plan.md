@@ -1,5 +1,8 @@
 # SInput вместо DS4 в стоковой прошивке: разбор и план
 
+> Исторический документ (план 10.12.2026). SInput уже работает на железе: [`steam-input.md`](steam-input.md). Этапы и отменённые решения — ниже.
+> Исторический документ. Актуальные инструкции: [`build-firmware.md`](build-firmware.md), [`stock-bt-abxy-patch.md`](stock-bt-abxy-patch.md), [`steam-input.md`](steam-input.md), [`bt-sinput.md`](bt-sinput.md). Индекс — [`README.md`](README.md).
+
 Статус: USB-скелет **работает на паде** (10.12.2026): `2e8a:10c6`,
 158-байтовый дескриптор, кнопки/крестовина, стики и курки. Не сделано: IMU
 (нулевой), батарея (фиксированная), Bluetooth. Ghidra-проект поднят, таблицы

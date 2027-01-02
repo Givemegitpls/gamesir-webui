@@ -1791,3 +1791,22 @@ BlueZ создаёт объект устройства лишь после `scan
 - После смены `BT_DESC`/прошивки: bond в паде стирается; на хосте
   `bluetoothctl remove <mac>`, пад в pairing mode, `pair` + `trust` +
   `connect`. Проверено: Steam подхватывает HIDAPI-маппинг с лепестками.
+
+## 02.01: документация и сборка SInput одной командой
+
+- Документация переорганизована вокруг `docs/README.md`; руководства:
+  `docs/build-firmware.md` (как собрать/прошить, правовая рамка: образы не
+  распространяются), `docs/stock-bt-abxy-patch.md` (NS-раскладка),
+  `docs/steam-input.md` (SInput). `docs/bt-sinput.md` — справочник по
+  внутренностям; `handoff-*`, `*-investigation.md`, `sinput-mode-plan.md`,
+  `firmware-study-roadmap.md` помечены как исторические.
+- Новый конвейер `tools/build-sinput-bt.sh` (сток V3.52 -> ABXY v2 -> USB
+  скелет -> BT identity `--ds4` -> bonding -> state/IMU -> SDP/EIR):
+  воспроизводит итоговый `cc187400…` побайтово. Скрипта для bonding-байта
+  раньше не было — добавлен `tools/sinput/patch-bt-bonding.py`.
+- `patch-bt-identity.py` и `patch-bt-state.py` проверяют базу структурно
+  (SInput-дескриптор/device descriptor, bonding-байты, байты хуков), а не
+  фиксированным sha: USB-скелет пересобирается из `sinput.c`, и его sha
+  меняется вместе с исходником (исторический 801a5925… был до IMU в
+  `sinput.c`). Выход `patch-bt-state.py` при этом стабилен (`eda4a4ec…`),
+  `patch-bt-sdp.py` не менялся и ждёт именно его.

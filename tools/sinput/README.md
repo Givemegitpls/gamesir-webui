@@ -1,52 +1,64 @@
-# SInput USB skeleton for the stock Cyclone 2
+# SInput (Steam Input mode) for the stock Cyclone 2 — patch sources
 
-Experimental replacement of the stock **DS4** mode with an **SInput** gamepad
-(`2E8A:10C6`) on top of the V3.52 stock firmware. Builds on the ABXY v2 image,
-so the NS/Bluetooth ABXY fix is kept.
+Replacement of the stock **DS4** mode with an **SInput** gamepad
+(`2E8A:10C6`) on top of the V3.52 stock firmware, over USB and Bluetooth.
+Builds on the ABXY v2 image, so the NS/Bluetooth ABXY fix is kept.
 
-Status: **USB skeleton works on hardware** (10.12.2026):
-`2e8a:10c6`, 158-byte report descriptor, buttons/d-pad, sticks and triggers.
-IMU (timestamp + accel + gyro) added 28.12.2026, **not flashed yet**;
-battery fields are fixed (80 %).
+**User guide:** [`docs/steam-input.md`](../../docs/steam-input.md).
+**One-command build from a stock dump:** `tools/build-sinput-bt.sh`
+(see [`docs/build-firmware.md`](../../docs/build-firmware.md)).
+**Internals / address map:** [`docs/bt-sinput.md`](../../docs/bt-sinput.md).
 
-**Bluetooth SInput работает** (22.12.2026) на образе
-`stock-btid-ds4-bond3-state.flash.bin` (`5ec426b0…`): SInput state/features
-по BT, реальные поля из DS4-отчёта. Сборка и карта адресов —
-`docs/bt-sinput.md`, `tools/sinput/patch-bt-state.py` (`sinput_bt.c`,
-`bt33-state.s`). Хронология попыток bt1..bt32 —
-`docs/handoff-20261221-bt-sinput.md` и `docs/bt-sinput-investigation.md`.
+Status (29.12.2026): final image
+`stock-btid-ds4-bond3-state-sdp-imu.flash.bin` (`cc187400…`) — USB + BT
+SInput, IMU (timestamp/accel/gyro), periodic unasked features reply,
+SDP/EIR shrunk to the default MTU. Flashed and verified in Steam; battery
+fields are still fixed (80 %).
 
 ## Build
 
-```
-# from the clean V3.52 stock:
-tools/build-sinput-skeleton.sh
+One command from the clean stock (runs all six steps below, checks every
+sha256, reproduces the final image byte for byte):
 
-# on top of the ABXY v2 image (what was tested):
-BASE_FLASH=c2fw/backups/stock-bt-ns-v2.flash.bin \
-  tools/build-sinput-skeleton.sh
+```
+tools/build-sinput-bt.sh STOCK.flash.bin OUT.flash.bin
 ```
 
-Outputs (in `c2fw/backups/`, gitignored):
+Steps individually (this is the chain the script runs):
 
-| file | sha256 | note |
-|---|---|---|
-| `stock-bt-ns-v2-sinput.flash.bin` | `801a5925…` | current: stick scale `*256`, paddle bits natural (left→0x40) |
-| `app-bt-ns-v2-sinput.bin` | `adf55a33…` | |
-| `stock-bt-ns-v2-sinput-desc.flash.bin` | `78293a9f…` | diagnostic: descriptors only, no code |
-| `stock-bt-ns-v2-sinput-conv.flash.bin` | `20927a20…` | diagnostic: converter, no host-OUT |
+```
+tools/build-bt-ns-v2.sh            # stock -> ABXY v2 (2a168f52…)
+BASE_FLASH=c2fw/backups/stock-bt-ns-v2.flash.bin tools/build-sinput-skeleton.sh
+python3 tools/sinput/patch-bt-identity.py --ds4   # + BT identity, mode 5
+python3 tools/sinput/patch-bt-bonding.py          # bonding byte 0x1E416DE
+python3 tools/sinput/patch-bt-state.py            # state/features/IMU (out eda4a4ec…)
+python3 tools/sinput/patch-bt-sdp.py              # SDP/EIR shrink (out cc187400…)
+```
 
+The scripts check their base structurally (SInput descriptor, bonding bytes,
+original bytes at hook sites) rather than by a pinned whole-image sha: the
+USB skeleton is regenerated from `sinput.c`, so its bytes move with that
+file. The state step output (`eda4a4ec…`) and the final image (`cc187400…`)
+are stable.
+
+`tools/build-sinput-skeleton.sh` alone builds the USB-only skeleton
+(diagnostic; a historical build was `stock-bt-ns-v2-sinput.flash.bin`
+`801a5925…`, before the IMU fields were added to `sinput.c`):
 `mkufw.py build/verify` is part of the script; the app size does not change.
+Diagnostic variants: `NO_CODE=1` (descriptors only), `NO_OUT=1` (no host-OUT).
 
 ## Flash / recover
 
 The pad must be in the JieLi bootloader (`4c4a:2342`). In XInput the script
-enters it by itself through the vendor HID command; otherwise use the
-GameSir combo (Home + Menu at power-on).
+enters it by itself through the vendor HID command; otherwise hold
+Home + Options and plug the cable (as `jlflash.sh enter pad` prints).
+The final image is what `tools/build-sinput-bt.sh` writes (default
+`./stock-sinput-bt.flash.bin`, sha `cc187400…`); see
+[`docs/build-firmware.md`](../../docs/build-firmware.md).
 
 ```
-pkexec c2fw/fw-re/jlflash.sh write c2fw/backups/stock-bt-ns-v2-sinput.flash.bin
-pkexec c2fw/fw-re/jlflash.sh write c2fw/backups/stock-bt-ns-v2.flash.bin  # rollback
+pkexec c2fw/fw-re/jlflash.sh write stock-sinput-bt.flash.bin
+pkexec c2fw/fw-re/jlflash.sh write c2fw/backups/stock-flash-20261130.bin  # rollback
 ```
 
 Full-chip backup from 2026-12-10: `c2fw/backups/full-20261210.bin`
@@ -125,24 +137,27 @@ proved the crash was in the code, not the descriptors.
   c2-open does. Needed because SDL's `RetrieveSDLFeatures` only waits ~100 ms
   over BT; missing it drops to generic HID (no gyro, no paddles).
 
-## Still missing
+## Limits / still missing
 
 - Battery: plug/percent fixed (4, 80 %). Stock source: `0xEBDD`.
-- Bluetooth SInput identity/SDP (the USB descriptor tables have a second set
-  at `+0x20`, likely BT).
-- Buttons/paddles in a real game. Paddles come from the stock slots
+- SInput LED/rumble commands over BT (`03 03`/`03 04`/`03 01`) are not
+  handled; USB `03 01` haptics map to the stock rumble variables.
+- BT state rate ~80–116 Hz (link/sniff bound), gyro bias not subtracted.
+- Paddles: verified over SDL. They come from the stock slots
   `0x10788`/`0x1078A`: left→`0x40`, right→`0x80`. SDL's mapping tokens keep
   the SDL2 numbering, so `paddle2` (0x40) is `LEFT_PADDLE1` and `paddle1`
-  (0x80) is `RIGHT_PADDLE1` (`SDL_oldnames.h`). Verified over SDL:
-  left → `LEFT_PADDLE1`, right → `RIGHT_PADDLE1`. Swapping the bits inverts
-  that and was reverted.
+  (0x80) is `RIGHT_PADDLE1` (`SDL_oldnames.h`): left → `LEFT_PADDLE1`,
+  right → `RIGHT_PADDLE1`. Swapping the bits inverts that and was reverted.
+- BT SInput identity/SDP: done — see `docs/bt-sinput.md` and
+  `patch-bt-identity.py --ds4` + `patch-bt-sdp.py`.
 
 ## BT bonding (21.12.2026)
 
 Статус: bonding-фикс и BT SInput доведены до рабочего образа
-`stock-btid-ds4-bond3-state.flash.bin` (`5ec426b0…`): SInput-идентичность
-по BT + bonding + реальные state-кадры + features reply. Подробно —
-`docs/bt-sinput.md`. Ниже — исходный bonding-патч и база `bond3`
+`stock-btid-ds4-bond3-state-sdp-imu.flash.bin` (`cc187400…`): SInput-идентичность
+по BT + bonding + реальные state-кадры + features reply + IMU. Подробно —
+`docs/bt-sinput.md` и `docs/steam-input.md`. Ниже — исходный bonding-патч
+(скрипт `tools/sinput/patch-bt-bonding.py`) и база `bond3`
 (`99027a0a…`, только identity/SDP + bonding, кадры ещё стоковые).
 
 Патч bonding: в `01e3f828` (обработчик IO Capability Request, событие 0x31)

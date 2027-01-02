@@ -1,11 +1,15 @@
 # Раскладка ABXY в NS по Bluetooth: как починить стоковую V3.52
 
-Практическая инструкция: что именно сломано в стоке, какими байтами лечится, как
-собрать образ и как проверить. Всё проверено на паде (GameSir Cyclone 2, сток
-V3.52, BR23/pi32v2, приложение по базе `0x1E00120`).
+**Фикс Nintendo-раскладки** (руководство). Практическая инструкция: что
+именно сломано в стоке, какими байтами лечится, как собрать образ и как
+проверить. Всё проверено на паде (GameSir Cyclone 2, сток V3.52, BR23/pi32v2,
+приложение по базе `0x1E00120`). Патч входит и в образ режима Steam Input
+([`steam-input.md`](steam-input.md)).
 
-Дополняет [`stock-firmware-patching.md`](stock-firmware-patching.md) (там цепочка
-кнопок и методика разбора) и `.opencode/NOTES.md` проекта.
+Сборка, прошивка, откат и правовая рамка — [`build-firmware.md`](build-firmware.md).
+Дополняют: [`stock-firmware-patching.md`](stock-firmware-patching.md) (методика
+разбора) и [`../.opencode/NOTES.md`](../.opencode/NOTES.md) (журнал замеров).
+Индекс всей документации — [`README.md`](README.md).
 
 ## 1. Симптом и что он значит
 
@@ -118,9 +122,13 @@ c1 ff a0 eb 00 00  50 ee 19 14  01 fc 11 1a  42 e0 ac 2a  94 e1 22 21  82 44
 
 ## 5. Сборка образа
 
-Всё, что ниже, одной командой (сама проверит sha256 стока, соберёт пещеру,
-пропатчит `app.bin`, прогонит `mkufw build/verify` и сверит оба хеша с
-зашитым образом):
+Нужны стоковый образ пада и тулчейн из `c2fw/` (`c2fw/setup.sh` скачивает
+тулчейн и `jl-uboot-tool`, создаёт `.jlpy`; всё это в `.gitignore`).
+Прошивка, откат и правовая рамка — в [`build-firmware.md`](build-firmware.md).
+
+Одной командой (сама проверит sha256 стока, соберёт пещеру, пропатчит
+`app.bin`, прогонит `mkufw build/verify` и сверит оба хеша с зашитым
+образом):
 
 ```sh
 tools/build-bt-ns-v2.sh [STOCK.flash.bin] [OUT.flash.bin]
@@ -128,68 +136,28 @@ tools/build-bt-ns-v2.sh [STOCK.flash.bin] [OUT.flash.bin]
 #               и ./stock-bt-ns-v2.flash.bin
 ```
 
-Нужны стоковый образ пада и тулчейн из `c2fw/` (`c2fw/setup.sh` скачивает
-тулчейн и `jl-uboot-tool`, создаёт `.jlpy`; всё это в `.gitignore`).
+Что делает скрипт (для ручной сверки или переноса на другую систему):
 
-```sh
-# 1. пещера: собрать и слинковать по адресам
-mkdir -p /tmp/c2-patch && cd /tmp/c2-patch
-cat > piece.s <<'EOF'
-.section .entry,"ax"
-  goto cave
-.section .cave,"ax"
-cave:
-  r1 = 60320
-  r1 = b[r1+73] (u)
-  if (r1 > 13) goto old
-  r2 = 10924
-  r2 = r2 & (1 << r1)
-  if (r2 != 0) goto wl
-  r2 = 12
-  if (r1 != r2) goto old
-  goto pos
-wl:
-  r1 = 42016
-  r1 = b[r1+0] (u)
-  if (r1 != 4) goto old
-pos:
-  r0 = 1
-  rts
-old:
-  r1 = 60320
-  goto back
-.set back, 0x1E4B09A
-EOF
-cat > link.ld <<'EOF'
-SECTIONS {
-  . = 0x1E4B094;  .entry : { *(.entry) }
-  . = 0x1E72020;  .cave  : { *(.cave)  }
-}
-EOF
-B=~/Projects/own/gamesir-connect/c2fw/fw-re/jl-toolchain
-$B/common/bin/clang --target=pi32v2 -c piece.s -o piece.o
-$B/pi32v2/bin/ld -T link.ld piece.o -o piece.elf
-$B/pi32v2/bin/objdump -d --triple=pi32v2 piece.elf    # сверить байты
-
-# 2. вставить в app.bin (смещения: flash - 0x1E00120)
-#    0x1E4B094 -> 0x4AF74 (6 байт), 0x1E72020 -> 0x71F00 (len cave)
-
-# 3. собрать контейнер и проверить
-cd ~/Projects/own/gamesir-connect
-c2fw/fw-re/.jlpy/bin/python c2fw/fw-re/mkufw.py build \
-  c2fw/backups/stock-flash-20261130.bin CUSTOM_app.bin OUT.flash.bin
-c2fw/fw-re/.jlpy/bin/python c2fw/fw-re/mkufw.py verify OUT.flash.bin CUSTOM_app.bin
-```
-
-`mkufw.py` пересчитывает CRC контейнера и региона и перешифровывает область
-(chipkey `0xFFFF`); `verify` обязан сказать `app.bin == expected app: True`.
+1. `c2fw/fw-re/flash.py STOCK work` → `work/app.bin` (база `0x1E00120`,
+   flash-адрес = `app.bin + 0x1E00120`).
+2. Собирает пещеру (`clang --target=pi32v2` + линкер-скрипт:
+   `.entry` на `0x1E4B094`, `.cave` на `0x1E72020`, метка `back = 0x1E4B09A`).
+   Байты — в §3, ожидаемые размеры `entry` 4 Б, `cave` 58 Б.
+3. Патчит `app.bin`: `0x4AF74` (XIP `0x1E4B094`) — `goto cave` + 2 байта
+   `nop`; `0x71F00` (XIP `0x1E72020`) — пещера. Хвост геттера `0x1E4B0BE`
+   и пустая область пещеры проверяются до правки.
+4. `c2fw/fw-re/.jlpy/bin/python c2fw/fw-re/mkufw.py build STOCK app-v2.bin OUT`
+   и `mkufw.py verify OUT app-v2.bin`. `mkufw.py` пересчитывает CRC
+   контейнера и региона и перешифровывает область (chipkey `0xFFFF`); `verify`
+   обязан сказать `app.bin == expected app: True`.
 
 ## 6. Прошивка и откат
 
-Рут нужен только на `/dev/sg` (бутлоадер JieLi — SCSI-generic).
+Рут нужен только на `/dev/sg` (бутлоадер JieLi — SCSI-generic). Пад на
+кабеле в XInput (в NS-режиме сток не шьётся). Подробности и бутлоадер —
+[`build-firmware.md`](build-firmware.md), §3–4.
 
 ```sh
-# пад на кабеле, в XInput (в NS-режиме сток не шьётся)
 pkexec c2fw/fw-re/jlflash.sh write OUT.flash.bin  # сам входит в бутлоадер,
                                                   # пишет, читает назад и сверяет
 pkexec c2fw/fw-re/jlflash.sh write c2fw/backups/stock-flash-20261130.bin  # откат

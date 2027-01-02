@@ -211,121 +211,56 @@ xbox в любом. Комбинация M + A пишет глобальные �
 моделях не проверялись. Наблюдённые product id Cyclone 2: `0x100b` (донгл), `0x1053` (провод),
 `0x0575`, `0x101d`.
 
-## Прошивка пада: позиционная раскладка ABXY в NS по BT
+## Прошивка пада (модификации)
 
-Сток V3.52 в NS по Bluetooth отдаёт «буквы» (зависит от последнего проводного
-режима). Патч делает раскладку позиционной и по проводу, и по BT, не трогая
-XInput/DS4. Адреса, байты и объяснение — в
-[`docs/stock-bt-abxy-patch.md`](docs/stock-bt-abxy-patch.md); ниже короткий путь.
+В репозитории нет готовых образов прошивки — только патчи-скрипты, которые
+применяются к твоему стоку V3.52. Инструкции, правовая рамка, прошивка и
+откат — [`docs/build-firmware.md`](docs/build-firmware.md); индекс всей
+документации — [`docs/README.md`](docs/README.md).
 
-### 0. Один раз поставить тулинг
+- **Фикс Nintendo-раскладки** (ABXY позиционная в Switch, по проводу и по BT):
+  [`docs/stock-bt-abxy-patch.md`](docs/stock-bt-abxy-patch.md),
+  сборка `tools/build-bt-ns-v2.sh`.
+- **Режим Steam Input** (SInput `2E8A:10C6`, USB + BT + гироскоп; NS-фикс
+  внутри): [`docs/steam-input.md`](docs/steam-input.md),
+  сборка `tools/build-sinput-bt.sh`.
 
-```
-cd ~/Projects/own/gamesir-connect
-c2fw/setup.sh
-```
-
-Скрипт скачает JieLi toolchain (136 МБ, sha-pinned) и `jl-uboot-tool`,
-создаст `c2fw/fw-re/.jlpy` с `pyyaml/crcmod/pycryptodomex/tqdm`. Всё это в
-`.gitignore`; повторный запуск ничего не ломает. Если PyPI недоступен,
-`setup.sh` сам пробует зеркало Tsinghua (можно задать свой `PIP_INDEX_URL`).
-
-### 1. Снять текущий образ (лучше, чем искать готовый)
-
-`read` ничего не пишет в пад. Нужны пад на кабеле в XInput (LED зелёный) и root
-только на `/dev/sg`:
-
-```
-cd ~/Projects/own/gamesir-connect
-sudo c2fw/fw-re/jlflash.sh enter pad
-sudo c2fw/fw-re/jlflash.sh read ~/c2-current.flash.bin
-ls -l ~/c2-current.flash.bin            # ожидается 487424 байта (0x77000)
-sha256sum ~/c2-current.flash.bin
-c2fw/fw-re/.jlpy/bin/python c2fw/fw-re/mkufw.py verify ~/c2-current.flash.bin
-```
-
-`enter` сам находит debug-log или посылает вендорскую HID-команду; если не
-получилось — зажать **Home + Options** и вставить кабель (или держать обе
-кнопки ~2 с при подключённом USB). `read` оставляет пад в бутлоадере: если
-дальше не шьёте, верните его командой `sudo c2fw/fw-re/jlflash.sh reset` или
-передёрните кабель. Если `sha256` дампа равен
-`2a168f52f261b6f9f28359e7e6c6727a60727f7e748a7b42af78e5e357f66da9` — патч уже
-зашит, дальше можно не идти.
-
-### 2. Чистый сток, если своего дампа нет
-
-Скрипт патчит только чистый сток V3.52 (`9d0ca7a1…`): он сверяет sha, байты
-входа `0x4AF74`, хвост `0x4AF9E` и пустую область пещеры. Известный чистый дамп
-лежит в `c2fw/backups/stock-flash-20261130.bin`. Чужой/неизвестный образ
-вслепую не патчить.
-
-### 3. Собрать
-
-```
-cd ~/Projects/own/gamesir-connect
-tools/build-bt-ns-v2.sh ~/c2-current.flash.bin ~/c2-bt-ns-v2.flash.bin
-# без аргументов возьмёт c2fw/backups/stock-flash-20261130.bin
-```
-
-Скрипт соберёт пещеру, пропатчит `app.bin`, прогонит `mkufw.py build/verify` и
-сверит оба хеша с зашитым образом (`2a168f52…` / `9fcb6ebd…`). Проверено: из
-этого стока образ воспроизводится байт-в-байт.
-
-### 4. Зашить
-
-```
-cd ~/Projects/own/gamesir-connect
-sudo c2fw/fw-re/jlflash.sh write ~/c2-bt-ns-v2.flash.bin
-```
-
-Пишет 0x77000 байт по смещению 0x1000, читает назад, сверяет и сбрасывает пад.
-Пад должен быть на кабеле в XInput: в NS/DS4 сток не шьётся. Если `write` не
-находит bootloader — `sudo c2fw/fw-re/jlflash.sh enter pad`, затем Home + Options.
-
-### 5. Откат
-
-```
-sudo c2fw/fw-re/jlflash.sh write ~/c2-current.flash.bin
-# или известный сток:
-sudo c2fw/fw-re/jlflash.sh write c2fw/backups/stock-flash-20261130.bin
-```
-
-### 6. Приёмка
-
-```
-python3 tools/ns-watch.py /dev/input/eventN 40
-```
-
-Нажимать по одному: низ, право, верх, лево. Ожидания (подробная таблица — §7
-документа): проводной XInput `304/305/308/307`; проводной NS и BT NS
-`304/305/307/308`; BT DS4 после проводного NS `304/305/307/308`. Ключевой
-тест — BT NS после загрузки в проводном XInput.
+Обе команды берут стоковый образ (`c2fw/fw-re/jlflash.sh read`, см.
+`docs/build-firmware.md`) и пересобирают проверенный образ побайтово.
 
 ## Инструменты
 
 ```
 tools/c2.py                     # hidraw CLI: dump / read / verify / set
-tools/build-bt-ns-v2.sh         # пересобрать зашитый образ: сток V3.52 + патч ABXY для NS по BT
-tools/build-sinput-skeleton.sh  # сток V3.52 + SInput USB-скелет (2E8A:10C6, экспериментальный)
-tools/ns-watch.py               # evdev-вывод кодов кнопок для приёмки раскладки NS/DS4
 tools/restore.py                # восстановление страниц из бэкапа (--dir или --json), с --dry-run
-tools/check-roundtrip.mjs       # прогон живых дампов через наши кодировщики маппингов и макросов
-tools/extract-actions.py        # выгрузка словаря кодов действий из app.asar -> web/js/actions.json
+tools/build-bt-ns-v2.sh         # сток V3.52 -> NS ABXY v2 (фикс Nintendo-раскладки)
+tools/build-sinput-bt.sh        # сток V3.52 -> SInput USB+BT+IMU (Steam Input режим)
+tools/build-sinput-skeleton.sh  # только USB-скелет SInput (диагностика)
+tools/ns-watch.py               # evdev-вывод кодов кнопок для приёмки раскладки NS/DS4
 tools/watch.py                  # наблюдение за кадрами конфиг-канала (переживает переподключение)
-tools/capture-calibration.sh    # записать, что пад шлёт при калибровке на самом паде
-tools/probe-calib.py            # найти байты состояния калибровки в потоке 0x12 (start/finish/abort)
-tools/probe-motion.py           # фазы с подписанными движениями: оси гироскопа/акселерометра, шум, масштаб
-tools/capture_fixtures.py       # снять сырые кадры протокола в фикстуру
 tools/stick2.py                 # записать поток отчётов состояния пада
+tools/layout-dump.py            # выгрузка всех страниц профиля/подсветки, с --probe
+tools/capture-calibration.sh    # записать, что пад шлёт при калибровке на самом паде
+tools/capture_fixtures.py       # снять сырые кадры протокола в фикстуру
+tools/probe-calib.py            # найти байты состояния калибровки в потоке 0x12 (start/finish/abort)
+tools/probe-motion.py           # фазы с подписанными движениями: оси гироскопа/акселерометра, шум
+tools/extract-actions.py        # выгрузка словаря кодов действий из app.asar -> web/js/actions.json
+tools/extract-t3xs-fw.py        # вытащить прошивки T3XS из инсталлятора GameSir Connect
+tools/check-roundtrip.mjs       # прогон живых дампов через наши кодировщики маппингов и макросов
 tools/test-protocol.mjs         # проверка web/js/protocol.js на фикстуре
 tools/test-gamepad.mjs          # распознавание vendor/product/режима по gamepad.id
 tools/test-udev.mjs             # генератор udev-команд (включая защиту от инъекции в GROUP)
 tools/test-page.mjs             # структурная проверка страницы: id, импорты, обвязка
+tools/test-editor.mjs           # редактор профиля в headless Chromium с фейковым WebHID
+tools/test-live.mjs             # живой цикл: ошибка кадра не убивает опрос, rAF не дублируется
+tools/test-mapping-ui.mjs       # UI ремапа: чипы, панель, метки конфликтов
 tools/test-calibration.mjs      # кадры 0xFE и трекер покрытия стиков/курков
 tools/test-motion.mjs           # разбор кадра движения на фикстурах: оси, углы, скорости, шум
 tools/test-hid.mjs              # heartbeat 0xF2 и подписка на кадры 0x12 в WebHID-обвязке
 tools/test-light-ui.mjs         # разметка редактора подсветки на живом дампе страницы 32
 tools/test-i18n.mjs             # паритет словарей ru/en, плейсхолдеры, все ключи на месте
+tools/sinput/                   # патчи SInput: исходники конвертеров/хуков и скрипты сборки
+tools/recovery/, recovery-zero/ # USB_KEY для восстановления (RP2040), см. tools/recovery/README.md
 ```
 
 ```
@@ -367,18 +302,14 @@ node --test tools/*.mjs                 # тесты протокола, реж�
 Внешние данные по железу, задержке и раскладке Switch — в
 [`docs/cyclone2-findings.md`](docs/cyclone2-findings.md); индекс сторонних
 проектов по прошивке и конфигу — в
-[`docs/cyclone2-re-projects.md`](docs/cyclone2-re-projects.md).
-
-Патч стоковой прошивки, который делает раскладку ABXY позиционной в NS и по
-проводу, и по Bluetooth (без «сначала кабель»), — в
-[`docs/stock-bt-abxy-patch.md`](docs/stock-bt-abxy-patch.md).
+[`docs/cyclone2-re-projects.md`](docs/cyclone2-re-projects.md). Индекс всей
+документации — [`docs/README.md`](docs/README.md).
 
 ## Что не сделано
 
 - чтение калибровки обратно (команды нет ни в приложении, ни в прошивке): после неудачной
   калибровки откат возможен только повторной калибровкой, поэтому сохранять её в бэкап нечем;
-- кривые стиков/курков, маппинг кнопок, макросы, подсветка (смещения известны,
-  интерфейса нет);
+- кривые отклика стиков/курков (настройка формы/градуировки) — в UI нет;
 - точная шкала значения дедзоны (значение 50 перекрывает заметно меньше
   половины хода — нужен замер);
 - модели, где конфиг спрятан в вендорских Windows-библиотеках

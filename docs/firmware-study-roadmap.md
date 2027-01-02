@@ -1,5 +1,8 @@
 # Изучение прошивки Cyclone 2: план работ
 
+> Исторический документ (план 30.11.2026). Текущее состояние — в [`stock-firmware-patching.md`](stock-firmware-patching.md) и [`build-firmware.md`](build-firmware.md).
+> Исторический документ. Актуальные инструкции: [`build-firmware.md`](build-firmware.md), [`stock-bt-abxy-patch.md`](stock-bt-abxy-patch.md), [`steam-input.md`](steam-input.md), [`bt-sinput.md`](bt-sinput.md). Индекс — [`README.md`](README.md).
+
 Цель: понимать стоковую прошивку настолько, чтобы (а) уверенно патчить её и
 (б) при желании собрать свою на SDK. Документ — карта работ и порядок, а не
 отчёт. Текущие факты и команды — в [`stock-firmware-patching.md`](stock-firmware-patching.md),

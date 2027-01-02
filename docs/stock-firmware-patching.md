@@ -1,7 +1,9 @@
 # Стоковая прошивка Cyclone 2: конвейер изучения и патча
 
-Собрано 2026-11-30 на этой машине. Всё проверено руками, кроме мест, помеченных
-«не проверял». Дополняет [`cyclone2-findings.md`](cyclone2-findings.md),
+Справочник по методике разбора стока (собрано 2026-11-30 на этой машине; всё
+проверено руками, кроме мест, помеченных «не проверял»). Готовые инструкции:
+[`build-firmware.md`](build-firmware.md), [`stock-bt-abxy-patch.md`](stock-bt-abxy-patch.md),
+[`steam-input.md`](steam-input.md); индекс — [`README.md`](README.md). Дополняет [`cyclone2-findings.md`](cyclone2-findings.md),
 [`cyclone2-re-projects.md`](cyclone2-re-projects.md) и `.opencode/NOTES.md`.
 
 Клон апстрима лежит рядом: `~/Projects/own/c2-open-firmware` (тег `v0.3.1`),

@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """Build bt33: SInput BT state converter (C) + features reply (asm).
 
-Base: c2fw/backups/stock-btid-ds4-bond3.flash.bin (sha 99027a0a...).
+Base: an image with the USB SInput skeleton, the DS4-mode SInput BT identity
+(patch-bt-identity.py --ds4) and the bonding fix (patch-bt-bonding.py).
+The base is checked structurally (bonding bytes at 0x1E416DE + SInput
+descriptor), not by whole-image sha256. The output is byte-identical to the
+flashed stock-btid-ds4-bond3-state-imu.flash.bin (sha eda4a4ec...).
 
 Layout:
   .bthook  0x1E48C26  call bt_state
@@ -29,7 +33,16 @@ REPO = pathlib.Path(__file__).resolve().parents[2]
 FW = REPO / "c2fw" / "fw-re"
 TC = FW / "jl-toolchain"
 APP_BASE = 0x1E00120
-BASE_SHA = "99027a0a4e6f03adcca7934ee3b5d3f354198f19f1b4b2f090c6bb084ce35f9a"
+
+# The base is checked structurally, not by whole-image sha256: the USB SInput
+# skeleton it was built on is regenerated from sinput.c, so its bytes (and the
+# image sha) change whenever that file changes. What this patch needs is:
+# the USB skeleton + SInput identity + the BT bonding fix. The historical base
+# was 99027a0a...
+BOND_ADDR = 0x1E416DE
+BOND_BYTES = bytes.fromhex("d4e901c0")
+DESC_ADDR = 0x1E71A38
+DESC_HEAD = bytes.fromhex("05010905a10185010600ff0920")
 
 HOOK1, HOOK1_ORIG = 0x1E48C26, bytes.fromhex("bdea3bd3")
 HOOK2, HOOK2_ORIG = 0x1E404C2, bytes.fromhex("40f01c01")
@@ -41,7 +54,7 @@ STATE = 0x1E72B22
 # bytes have no pointers into them in the stock image).
 CAVE, CAVE_END = 0x1E71DF0, 0x1E72020
 FEAT2 = 0x1E71EB0
-CONV, CONV_ORIG = 0x1E71AE8, bytes.fromhex("7804c1ff48ee0000")
+CONV = 0x1E71AE8
 
 
 def sha(p: pathlib.Path) -> str:
@@ -53,8 +66,6 @@ def main() -> None:
     base = pathlib.Path(args[0]) if args else REPO / "c2fw/backups/stock-btid-ds4-bond3.flash.bin"
     out = pathlib.Path(args[1]) if len(args) > 1 else REPO / "c2fw/backups/stock-btid-ds4-bond3-state.flash.bin"
     app_out = pathlib.Path(os.environ.get("BT_APP_OUT", str(out).replace(".flash.bin", ".bin")))
-    if sha(base) != BASE_SHA:
-        sys.exit(f"base sha {sha(base)} != {BASE_SHA}")
 
     with tempfile.TemporaryDirectory() as d:
         tmp = pathlib.Path(d)
@@ -100,6 +111,13 @@ def main() -> None:
         def off(a: int) -> int:
             return a - APP_BASE
 
+        if bytes(app[off(BOND_ADDR):off(BOND_ADDR) + len(BOND_BYTES)]) != BOND_BYTES:
+            sys.exit(f"{BOND_ADDR:#x}: no Bluetooth bonding patch in the base "
+                     "(run tools/sinput/patch-bt-bonding.py first)")
+        if bytes(app[off(DESC_ADDR):off(DESC_ADDR) + len(DESC_HEAD)]) != DESC_HEAD:
+            sys.exit(f"{DESC_ADDR:#x}: no SInput descriptor in the base "
+                     "(build the USB SInput skeleton first)")
+
         for addr, orig, data, name in (
             (HOOK1, HOOK1_ORIG, blobs["bthook"], "hook1"),
             (HOOK2, HOOK2_ORIG, blobs["bthook2"], "hook2"),
@@ -111,8 +129,6 @@ def main() -> None:
         if bytes(app[off(FEAT):off(FEAT) + len(FEAT_ORIG)]) != FEAT_ORIG:
             sys.exit(f"{FEAT:#x}: unexpected bytes for feat")
         app[off(FEAT):off(FEAT) + len(blobs["btfeat"])] = blobs["btfeat"]
-        if bytes(app[off(CONV):off(CONV) + len(CONV_ORIG)]) != CONV_ORIG:
-            sys.exit(f"{CONV:#x}: unexpected bytes for USB converter")
         if CONV + len(blobs["conv"]) > CAVE:
             sys.exit(f"USB converter {len(blobs['conv'])} B runs into the IMU cave at {CAVE:#x}")
         app[off(CONV):off(CONV) + len(blobs["conv"])] = blobs["conv"]

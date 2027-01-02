@@ -1,19 +1,29 @@
 #!/usr/bin/env python3
 """Patch the Bluetooth identity of the Cyclone 2 stock V3.52 to SInput.
 
-Data-only: the NS (mode 4) SDP records already have a 170-byte HID descriptor
-slot, so the 158-byte SInput descriptor fits with a 12-byte HID Push/Pop pad
-and no SDP length changes. The PnP record's VID/PID/bcdDevice are rewritten
-to 2E8A:10C6 / 0x0100.
+Data-only: the SDP records already have a HID descriptor slot, so the
+158-byte SInput descriptor fits with HID Push/Pop padding and no SDP length
+changes. The PnP record's VID/PID/bcdDevice are rewritten to 2E8A:10C6 /
+0x0100.
+
+Modes:
+  --ds4  mode 5 (DS4/SInput over BT): 442/356-byte descriptor slots. This is
+         what the BT SInput firmware uses (tools/build-sinput-bt.sh).
+  (none) mode 4 (NS): 170-byte slot, 12 B of padding.
 
 This does NOT change what the pad sends over Bluetooth: the stock BT path
-still encodes its own per-mode reports. See tools/sinput/README.md.
+still encodes its own per-mode reports (that is tools/sinput/patch-bt-state.py).
+See docs/steam-input.md.
+
+Base: an image that already has the USB SInput skeleton
+(tools/build-sinput-skeleton.sh); checked structurally (SInput device and
+report descriptors), not by whole-image sha256.
 
 Usage:
-  c2fw/fw-re/.jlpy/bin/python tools/sinput/patch-bt-identity.py [BASE.flash.bin] [OUT.flash.bin]
+  c2fw/fw-re/.jlpy/bin/python tools/sinput/patch-bt-identity.py [--ds4] [BASE.flash.bin] [OUT.flash.bin]
 
 Defaults: c2fw/backups/stock-bt-ns-v2-sinput.flash.bin ->
-          c2fw/backups/stock-bt-ns-v2-sinput-btid.flash.bin
+          c2fw/backups/stock-bt-ns-v2-sinput-btid.flash.bin (or -btid-ds4)
 """
 
 from __future__ import annotations
@@ -32,8 +42,15 @@ BASE_DEFAULT = REPO / "c2fw" / "backups" / "stock-bt-ns-v2-sinput.flash.bin"
 OUT_DEFAULT = REPO / "c2fw" / "backups" / "stock-bt-ns-v2-sinput-btid.flash.bin"
 APP_OUT_DEFAULT = REPO / "c2fw" / "backups" / "app-bt-ns-v2-sinput-btid.bin"
 
-BASE_SHA = "801a592550c3810e69381cd5a6f04dbf6e0e0336ad4cf0dff0a20239b63d9636"
 APP_BASE = 0x1E00120
+
+# The base must already carry the USB SInput skeleton
+# (tools/build-sinput-skeleton.sh). The skeleton's code bytes change with
+# sinput.c, so the guard is structural (SInput device descriptor + report
+# descriptor), not a pinned whole-image sha256: the historical base
+# 801a5925... was built before the IMU fields were added to sinput.c.
+DEVICE_DESC_ADDR = 0x1E5AC8C
+DEVICE_DESC_SINPUT = bytes.fromhex("12010002000000408a2ec610000101020001")
 
 # SInput descriptor, copied from the USB patch already present in the base.
 DESC_ADDR = 0x1E71A38
@@ -86,10 +103,6 @@ EDITS: dict[str, list[tuple[int, object, object]]] = {
 }
 
 
-def sha256(path: pathlib.Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
 FORCE = {
     4: [(0x1E3B47E, bytes.fromhex("dce90c10"), bytes.fromhex("41240000")),
         (0x1E3B48E, bytes.fromhex("4021"), bytes.fromhex("4024"))],
@@ -104,7 +117,12 @@ def patch_app(app: bytearray, mode: str, force: bool = False) -> None:
 
     desc = bytes(app[off(DESC_ADDR) : off(DESC_ADDR) + DESC_LEN])
     if desc[: len(DESC_HEAD)] != DESC_HEAD:
-        sys.exit(f"no SInput descriptor at {DESC_ADDR:#x}: {desc[:12].hex()}")
+        sys.exit(f"no SInput descriptor at {DESC_ADDR:#x}: {desc[:12].hex()} "
+                 "(build the USB SInput skeleton first)")
+    dev = bytes(app[off(DEVICE_DESC_ADDR) : off(DEVICE_DESC_ADDR) + len(DEVICE_DESC_SINPUT)])
+    if dev != DEVICE_DESC_SINPUT:
+        sys.exit(f"{DEVICE_DESC_ADDR:#x}: device descriptor is {dev.hex()}, expected the SInput 2e8a:10c6 one "
+                 "(build the USB SInput skeleton first)")
 
     edits = []
     if force:
@@ -155,11 +173,10 @@ def main() -> None:
     force = "--force-mode" in sys.argv
     base = pathlib.Path(args[0]) if args else BASE_DEFAULT
     suffix = ("btid" if mode == "ns" else "btid-ds4") + ("-forced" if force else "")
-    out = pathlib.Path(args[1]) if len(args) > 1 else BASE_DEFAULT.with_name(f"stock-bt-ns-v2-sinput-{suffix}.flash.bin")
-    app_out = APP_OUT_DEFAULT.with_name(f"app-bt-ns-v2-sinput-{suffix}.bin")
-
-    if sha256(base) != BASE_SHA:
-        sys.exit(f"base sha256 is {sha256(base)}, expected {BASE_SHA}")
+    default_out = BASE_DEFAULT.with_name(f"stock-bt-ns-v2-sinput-{suffix}.flash.bin")
+    out = pathlib.Path(args[1]) if len(args) > 1 else default_out
+    app_out = (APP_OUT_DEFAULT.with_name(f"app-bt-ns-v2-sinput-{suffix}.bin") if out == default_out
+               else out.with_name(out.name.replace(".flash.bin", ".bin")))
 
     with tempfile.TemporaryDirectory() as tmp:
         work = pathlib.Path(tmp)

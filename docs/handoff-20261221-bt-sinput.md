@@ -1,8 +1,9 @@
 # Handoff: BT SInput — identity + bonding работают, кадры ещё стоковые (21.12.2026)
 
-> Продолжение сессии 22.12 и итоговое решение — `docs/bt-sinput.md`.
-> Итог: SInput по BT работает на `stock-btid-ds4-bond3-state.flash.bin`
-> (`5ec426b0…`). Ниже — хронология до 21.12 включительно.
+> Исторический документ (передача 21.12.2026). Итог: SInput по BT и IMU
+> работают на `stock-btid-ds4-bond3-state-sdp-imu.flash.bin` (`cc187400…`);
+> руководство — [`steam-input.md`](steam-input.md), карта адресов —
+> [`bt-sinput.md`](bt-sinput.md). Ниже — хронология до 21.12 включительно.
 
 Продолжение `docs/handoff-20261213-bt-sinput.md`. Сессия: нашли и починили
 bonding по BT; HIDP стабильно поднимается с SInput-идентичностью. Кадры

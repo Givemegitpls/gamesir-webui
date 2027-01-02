@@ -1,5 +1,8 @@
 # Handoff: SInput по BT на стоке V3.52 (13.12.2026, ночь)
 
+> Исторический документ (передача 13.12.2026). Итог: SInput по BT работает, см. [`bt-sinput.md`](bt-sinput.md) и [`steam-input.md`](steam-input.md).
+> Исторический документ. Актуальные инструкции: [`build-firmware.md`](build-firmware.md), [`stock-bt-abxy-patch.md`](stock-bt-abxy-patch.md), [`steam-input.md`](steam-input.md), [`bt-sinput.md`](bt-sinput.md). Индекс — [`README.md`](README.md).
+
 Продолжение `docs/handoff-20261212-bt-sinput.md`. Сессия была длинной, пад
 много раз прошивался; всё, что установлено твёрдо, и что проверять первым.
 
